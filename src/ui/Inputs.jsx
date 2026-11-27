@@ -97,6 +97,39 @@ function Measurements({project, onChange}) {
   </>;
 }
 
+function NumericEvidenceField({field, value, save}) {
+  const [enteringNumber, setEnteringNumber] = useState(typeof value === 'number');
+  const id = 'evidence-' + field.key;
+  const choices = field.bands ?? [];
+  const hasSelector = choices.length > 0 || Boolean(field.special);
+  const numeric = !hasSelector || typeof value === 'number' || (value == null && enteringNumber);
+  const area = field.key === 'position_lamp_area_cm2';
+  const glareFlux = field.key === 'basic_glare_lm' || field.key === 'adb_glare_lm';
+  const caption = field.label + (field.unit ? ' (' + field.unit + ')' : '');
+  return <>
+    {hasSelector && <label>{caption}<select id={id} value={numeric ? 'numeric' : value ?? ''}
+      aria-describedby={area ? id + '-hint' : undefined} onChange={event => {
+        const choice = event.target.value;
+        setEnteringNumber(choice === 'numeric');
+        save(choice === '' || choice === 'numeric' ? undefined : choice);
+      }}>
+      <option value="">{glareFlux ? '自动（使用对应工况 IES）' : area ? '未填写（按两档核对）' : '待补资料'}</option>
+      {choices.map(band => <option key={band.value} value={band.value}>{band.label}</option>)}
+      {field.special && !choices.some(band => band.value === field.special) &&
+        <option value={field.special}>{specialLabels[field.special]}</option>}
+      <option value="numeric">录入实测值</option>
+    </select></label>}
+    {numeric && <label>{hasSelector ? '实测值' + (field.unit ? ' (' + field.unit + ')' : '') : caption}
+      <input type="number" id={hasSelector ? id + '-number' : id} step={field.type === 'integer' ? '1' : 'any'}
+        aria-label={hasSelector ? field.label + '实测值' : undefined}
+        defaultValue={typeof value === 'number' ? value : ''}
+        placeholder={field.unit ? '单位 ' + field.unit : '待补'}
+        onChange={event => save(optionalNumber(event.target))} />
+    </label>}
+    {area && <p className="field-note" id={id + '-hint'}>两档眩光判定相同时，面积可留空。点击眩光分项可查看判分原因。</p>}
+  </>;
+}
+
 function EvidenceField({field, value, save}) {
   const id = 'evidence-' + field.key;
   const caption = field.label + (field.unit ? ' (' + field.unit + ')' : '');
@@ -113,25 +146,17 @@ function EvidenceField({field, value, save}) {
     </select></label>;
   }
   if (field.type === 'boolean') {
+    const reflector = field.key === 'reflector_masked';
     return <label>{caption}<select id={id} value={value == null ? '' : String(value)} onChange={event => {
       const choice = event.target.value;
       save(choice === '' ? undefined : choice === 'true');
     }}>
-      <option value="">待补资料</option><option value="true">是 / 通过</option><option value="false">否 / 未通过</option>
+      <option value="">待补资料</option>
+      <option value="true">{reflector ? '检测到遮蔽' : '是 / 通过'}</option>
+      <option value="false">{reflector ? '未检测到遮蔽' : '否 / 未通过'}</option>
     </select></label>;
   }
-  const special = Boolean(field.special && value === field.special);
-  return <>
-    {field.special && <select aria-label={field.label + '记录方式'} value={special ? field.special : 'numeric'}
-      onChange={event => save(event.target.value === 'numeric' ? undefined : field.special)}>
-      <option value="numeric">填写测量值</option><option value={field.special}>{specialLabels[field.special]}</option>
-    </select>}
-    <label>{caption}<input type="number" key={special ? 'unavailable' : 'numeric'} id={id}
-      step={field.type === 'integer' ? '1' : 'any'} disabled={special}
-      defaultValue={typeof value === 'number' ? value : ''}
-      placeholder={field.unit ? '单位 ' + field.unit : '待补'}
-      onChange={event => save(optionalNumber(event.target))} /></label>
-  </>;
+  return <NumericEvidenceField field={field} value={value} save={save} />;
 }
 
 function Evidence({project, onChange}) {
@@ -141,7 +166,7 @@ function Evidence({project, onChange}) {
     <p id="evidence-note" className="field-note">{project.year === '2024'
       ? '基础近光眩光使用左右近光 IES' + (project.hasAdb ? '，ADB 眩光使用对向 50 m 工况的左右灯 IES' : '') +
         '。选择分数或「待评定」可覆盖自动结果，选回「自动」可恢复估算。其他加扣分项默认 0 分。'
-      : '按功能审核和实车试验记录填写。留空的必需项计为未评定。'}</p>
+      : '按审核或试验记录选择对应档位，也可录入实测值。眩光通量留空时使用对应工况的 IES 估算。'}</p>
     <div id="evidence-fields">{P.fields(project).map(field => <div className="field-row" key={field.key}>
       <EvidenceField field={field} value={evidence[field.key]} save={value => {
         setOptionalValue(evidence, field.key, value);

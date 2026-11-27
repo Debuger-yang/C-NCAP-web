@@ -4,7 +4,7 @@ import {Dialog} from './Dialog.jsx';
 const ppt = value => value == null ? '—' : value.toFixed(3);
 const regulation = value => value == null ? '—' : value.toFixed(3).replace(/0$/, '');
 const sourceLabels = {
-  default: '模板默认 0 分', evidence: '审核录入', ies: 'IES 工程估算', measured: '录入实测值', mixed: 'IES 与实测值'
+  default: '模板默认 0 分', evidence: '审核录入', ies: 'IES 工程估算', measured: '录入实测值', mixed: 'IES 与实测值', band: '规程档位'
 };
 const glareDetails = {basic_glare: 'basic_glare', adb_glare: 'adb_glare_50m'};
 const lumens = value => Number.isFinite(value) ? value.toFixed(6) + ' lm' : null;
@@ -26,6 +26,10 @@ function ItemDetails({row, year, report, onClose}) {
   const itemId = row.id.split('.').at(-1);
   const glare = row.group === 'penalty' && report?.measurement_details?.[glareDetails[itemId]];
   const details = glare || report?.measurement_details?.[row.group]?.[itemId] || row.scenario_values_m;
+  const bands = Object.entries(row.evidence_bands ?? {}).map(([key, label]) => {
+    const field = globalThis.CNCAPProject.engine(year).fields.find(f => f.key === key);
+    return [field?.label || key, label];
+  });
   const info = [
     ['评价版本', 'C-NCAP ' + year],
     ['组别', globalThis.CNCAPProject.groups[row.group]],
@@ -34,6 +38,7 @@ function ItemDetails({row, year, report, onClose}) {
     ['PPT 得分', report ? ppt(row.score) : '待计算'],
     ['规程得分', report ? regulation(row.regulation_score) : '待计算'],
     ['取值来源', sourceLabel(row)],
+    ...bands,
     ['区域加权光通量', lumens(glare?.flux_lm)],
     ['加密前后加权光通量差', lumens(glare?.grid_delta_lm)],
     ['权重为 1 的分区光通量合计', lumens(glare?.weight1_total_lm)],
@@ -76,7 +81,7 @@ function Summary({report, items}) {
 }
 
 function ScoreRow({row, assessed, onSelect}) {
-  const glare = row.id === 'adjustments.basic_glare' || row.id === 'adjustments.adb_glare';
+  const glare = row.group === 'penalty' && Object.hasOwn(glareDetails, row.id.split('.').at(-1));
   const source = glare || row.value_source === 'default' ? sourceLabel(row) : null;
   const cells = [
     assessed ? ppt(row.value_m) : '—',

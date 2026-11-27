@@ -8,7 +8,7 @@ globalThis.CNCAPExport = (() => {
   const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const encoder = new TextEncoder();
   const groups = {low_beam: "基础近光", high_beam: "远光", adb: "自适应远光", bonus: "加分项", penalty: "扣分项"};
-  const sources = {ies: "IES 工程估算", measured: "录入实测值", mixed: "IES 与实测值", default: "模板默认 0 分", evidence: "录入审核结果"};
+  const sources = {ies: "IES 工程估算", measured: "录入实测值", mixed: "IES 与实测值", default: "模板默认 0 分", evidence: "录入审核结果", band: "规程档位"};
 
   // Store ZIP entries without compression. Workbook XML uses UTF-8 and all
   // internal file names are ASCII. Workbook sizes here fit standard ZIP32.
@@ -153,7 +153,7 @@ globalThis.CNCAPExport = (() => {
     yield ["测量字段", "值"];
     yield* fields(r.measurement_details);
     for (const item of r.items) {
-      for (const key of ["scenario_values_m", "evidence"]) if (item[key]) yield* fields(item[key], item.id + "." + key);
+      for (const key of ["scenario_values_m", "evidence", "evidence_bands"]) if (item[key]) yield* fields(item[key], item.id + "." + key);
     }
   }
   function reportSheets(report) {

@@ -38,7 +38,30 @@
     ['turn_projection_approved', '转向投影审核', 0.1, 'S.5.2.4.12'],
     ['trajectory_test_passed', '驾驶轨迹预测道路验证', 0.2, 'S.5.2.4.12']
   ];
-  const numeric = (key, label, unit, extra = {}) => ({key, label, unit, type: 'number', ...extra});
+  const evidenceBands = globalThis.CNCAP2027EvidenceBands ?? require('./evidence-bands.js');
+  // Table 4/5 flux boundaries include the upper endpoint. The selectable intervals use
+  // the union of both area columns so the same evidence remains valid after an area change.
+  const basicGlareLimits = [[0.26, 0.63, 0.77], [0.26, 0.72, 0.83]];
+  const oncomingGlareLimits = [[0.30], [0.36]];
+  function fluxBands(columns) {
+    const boundaries = [...new Set(columns.flat())].sort((a, b) => a - b);
+    return [...boundaries, Infinity].map((upper, i) => {
+      const lower = boundaries[i - 1];
+      const bounds = [lower, upper].filter(Number.isFinite).map(n => n.toFixed(2).replace('.', '_'));
+      const label = i === 0 ? '≤' + upper.toFixed(2) : upper === Infinity ? '>' + lower.toFixed(2)
+        : '>' + lower.toFixed(2) + ' 且 ≤' + upper.toFixed(2);
+      const prefix = i === 0 ? 'le_' : 'gt_';
+      return {value: prefix + bounds.join('_le_'), label: label + ' lm', upper};
+    });
+  }
+  const glareBands = {
+    basic_glare_lm: fluxBands(basicGlareLimits),
+    adb_glare_lm: fluxBands(oncomingGlareLimits),
+    position_lamp_area_cm2: [{value: 'area_le_60', label: '≤60 cm²'}, {value: 'area_gt_60', label: '>60 cm²'}]
+  };
+  const numeric = (key, label, unit, extra = {}) => ({
+    key, label, unit, type: 'number', bands: glareBands[key] ?? evidenceBands.forKey(key), ...extra
+  });
   const sides = [['left', '左'], ['right', '右']];
   const trafficTypes = [['oncoming', '对向', 400], ['following', '跟车', 100]];
   const fields = [
@@ -95,7 +118,10 @@
       if (value == null) continue;
       if (f.type === 'boolean') {
         if (typeof value !== 'boolean') throw new Error(f.label + ' 需要 true 或 false');
-      } else if (value !== f.special) {
+      } else if (typeof value === 'string') {
+        if (!f.bands?.some(band => band.value === value) && value !== f.special)
+          throw new Error(f.label + ' 含未知档位，请选择该项目的规程档位或输入实测值');
+      } else {
         finite(value, f.label, f.signed);
         if (f.positive && value === 0) throw new Error(f.label + ' 必须大于零');
       }
@@ -120,61 +146,125 @@
     return row;
   }
 
-  function adjustments(evidence, adb) {
+  function glareAdjustment(evidence, details, adb, oncoming = false) {
+    const id = oncoming ? 'adb_glare' : 'basic_glare';
+    const key = oncoming ? 'adb_glare_50m' : 'basic_glare';
+    const field = id + '_lm';
+    const flux = evidence[field] ?? null;
+    const area = evidence.position_lamp_area_cm2 ?? null;
+    const selectedFlux = glareBands[field].find(b => b.value === flux);
+    if (selectedFlux) details[key] = {source: '手选规程档位', flux_band: selectedFlux.label};
+    else if (!details[key] && flux !== null) details[key] = {source: '输入的眩光测量值', flux_lm: flux};
+    const detail = details[key];
+    const full = oncoming ? -0.4 : adb ? -0.6 : -1;
+    const row = {id, group: 'penalty', label: oncoming ? 'ADB 50 m 对向眩光' : '基础近光对向眩光',
+      min_score: full, max_score: 0, clause: 'S.5.2.4.4 表' + (adb ? '5' : '4'),
+      score: null, regulation_score: null, status: 'not_evaluated',
+      evidence: {[field]: flux, position_lamp_area_cm2: area}};
+    if (flux === null) {
+      row.reason = detail?.reason || '请导入对应工况的左右灯 IES，选择加权光通量档位或填写实测通量（lm）';
+      return row;
+    }
+
+    const limits = oncoming ? oncomingGlareLimits : basicGlareLimits;
+    const scores = oncoming ? [0, full] : [full, 0, full / 2, full];
+    const delta = detail.grid_delta_lm ?? 0;
+    row.value_source = selectedFlux ? 'band' : detail.grid_delta_lm == null ? 'measured' : 'ies';
+    function scoreForBand(bounds) {
+      if (!selectedFlux && bounds.some(limit => flux - delta <= limit && flux + delta > limit)) return null;
+      // No table boundary lies inside a selectable interval.
+      const index = bounds.findIndex(limit => (selectedFlux?.upper ?? flux) <= limit);
+      return scores[index < 0 ? bounds.length : index];
+    }
+    const smallArea = typeof area === 'number' ? area <= 60 : area === 'area_le_60';
+    const applicable = area === null ? limits : [limits[smallArea ? 0 : 1]];
+    const candidates = applicable.map(scoreForBand);
+    const score = candidates[0];
+    const describe = value => value === null ? '需实测通量复核' : value === 0 ? '不扣分' : '扣 ' + (-value).toFixed(3) + ' 分';
+    if (score !== null && candidates.every(value => value === score)) {
+      row.score = row.regulation_score = score;
+      row.status = 'scored';
+      row.reason = null;
+      if (area === null) {
+        const lowLimit = basicGlareLimits[0][0];
+        const upperFlux = selectedFlux ? selectedFlux.upper : flux + delta;
+        const belowLimit = !oncoming && upperFlux <= lowLimit ? '加权光通量 ≤' + lowLimit + ' lm，' : '';
+        row.reason = belowLimit + '前位置灯透光面面积 ≤60 cm² 和 >60 cm² 两档均' + describe(score) + '，无需填写面积。';
+      }
+      return row;
+    }
+    if (candidates.every(value => value === null)) {
+      row.reason = 'IES 粗细积分差值跨越眩光扣分界限，请填写实测加权光通量（lm）。';
+    } else {
+      row.reason = '前位置灯透光面面积 ≤60 cm² 时' + describe(candidates[0]) + '，>60 cm² 时' +
+        describe(candidates[1]) + '。请选择面积档位或填写实际面积（cm²）。';
+    }
+    Object.assign(detail, {status: 'not_evaluated', reason: row.reason});
+    return row;
+  }
+
+  function adjustments(evidence, adb, details) {
     const items = [];
-    function add(id, label, min, max, clause, keys, scoreFn, prerequisite = '') {
+    function add(id, label, min, max, clause, keys, scoreFn, prerequisite = '', allowPartial = false) {
       const missing = keys.filter(key => evidence[key] == null);
-      const reason = prerequisite || (missing.length ? '缺少 ' + missing.join(', ') : null);
-      const score = reason ? null : scoreFn(...keys.map(key => evidence[key]));
+      const score = prerequisite || (missing.length && !allowPartial) ? null : scoreFn(...keys.map(key => evidence[key]));
+      const reason = prerequisite || (score === null ? '缺少 ' + missing.join(', ') : null);
       items.push({id, group: max > 0 ? 'bonus' : 'penalty', label, min_score: min, max_score: max,
-        score, regulation_score: score, clause, status: reason ? 'not_evaluated' : 'scored', reason,
+        score, regulation_score: score, clause, status: score === null ? 'not_evaluated' : 'scored', reason,
         evidence: Object.fromEntries(keys.map(key => [key, evidence[key] ?? null]))});
     }
     for (const [key, label, weight, clause] of features) {
       add(key, label, 0, weight, clause, [key], approved => approved ? weight : 0);
     }
-    const fullPenalty = adb ? -0.6 : -1;
-    add('basic_glare', '基础近光对向眩光', fullPenalty, 0, adb ? 'S.5.2.4.4 表5' : 'S.5.2.4.4 表4',
-      ['basic_glare_lm', 'position_lamp_area_cm2'], (lm, area) => {
-        const [first, second] = area <= 60 ? [0.63, 0.77] : [0.72, 0.83];
-        if (lm <= 0.26 || lm > second) return fullPenalty;
-        return lm > first ? fullPenalty / 2 : 0;
-      });
+    items.push(glareAdjustment(evidence, details, adb));
     for (const [side, label] of sides) {
+      const vertical = 'cutoff_vertical_' + side + '_pct', horizontal = 'cutoff_horizontal_' + side + '_pct';
+      const drift = 'cutoff_drift_' + side + '_mrad', sharpness = 'cutoff_sharpness_' + side;
       add('cutoff_initial_' + side, label + '灯初始截止线位置', -0.25, 0, 'S.5.2.4.5',
-        ['cutoff_vertical_' + side + '_pct', 'cutoff_horizontal_' + side + '_pct'],
-        (v, h) => Math.abs(v) > 0.4 || Math.abs(h) > 1 ? -0.25 : 0);
+        [vertical, horizontal], (v, h) => {
+          if (evidenceBands.classify(vertical, v) === 'over_limit' || evidenceBands.classify(horizontal, h) === 'over_limit') return -0.25;
+          return v != null && h != null ? 0 : null;
+        }, '', true);
       add('cutoff_drift_' + side, label + '灯截止线热漂移', -0.1, 0, 'S.5.2.4.6',
-        ['cutoff_drift_' + side + '_mrad'], d => d > 2 || d < -3 ? -0.1 : 0);
+        [drift], d => evidenceBands.classify(drift, d) === 'within_limit' ? 0 : -0.1);
       add('cutoff_sharpness_' + side, label + '灯截止线锐度', -0.25, 0, 'S.5.2.4.7',
-        ['cutoff_sharpness_' + side], s => s > 0.48 ? -0.25 : 0);
+        [sharpness], s => evidenceBands.classify(sharpness, s) === 'over_limit' ? -0.25 : 0);
     }
     if (adb) {
-      add('adb_glare', 'ADB 50 m 对向眩光', -0.4, 0, 'S.5.2.4.4 表5',
-        ['adb_glare_lm', 'position_lamp_area_cm2'], (lm, area) => lm > (area <= 60 ? 0.30 : 0.36) ? -0.4 : 0);
+      items.push(glareAdjustment(evidence, details, adb, true));
       const prerequisites = {};
       for (const [traffic, label, threshold] of trafficTypes) {
         const key = 'activation_' + traffic + '_m';
-        const passes = d => typeof d === 'number' && d >= threshold;
+        const response = 'response_' + traffic + '_s';
+        const passes = d => evidenceBands.classify(key, d) === 'meets_distance';
         prerequisites[traffic] = passes(evidence[key]) ? '' : '需先满足' + label + ' ' + threshold + ' m 功能激发试验（S.3.3）';
         add('activation_' + traffic, 'ADB ' + label + '激发', 0, 0.25, 'S.5.2.4.8 表6', [key], d => passes(d) ? 0.25 : 0);
         add('response_' + traffic, 'ADB ' + label + '响应时间', -0.1, 0, 'S.5.2.4.9 表7',
-          ['response_' + traffic + '_s'], s => s === 'no_response' || s >= 1.5 ? -0.1 : 0, prerequisites[traffic]);
+          [response], s => evidenceBands.classify(response, s) === 'under_1_5s' ? 0 : -0.1, prerequisites[traffic]);
       }
       add('single_mask', 'ADB 单目标遮蔽宽度', 0, 0.25, 'S.3.3.5.1.1；S.5.2.4.10 表8',
         ['single_mask_lanes'], width => {
-          if (width === 'not_masked' || width >= 2) return 0;
-          return width < 1 ? 0.25 : 0.125;
+          const band = evidenceBands.classify('single_mask_lanes', width);
+          if (band === 'under_1_lane') return 0.25;
+          return band === 'from_1_to_under_2_lanes' ? 0.125 : 0;
         }, prerequisites.following);
       add('multi_mask', 'ADB 多目标有效遮蔽', 0, 0.25, 'S.5.2.4.10 表8',
         ['multi_mask_passed'], passed => passed ? 0.25 : 0, prerequisites.following);
       add('reflector', 'ADB 静止车辆反射器试验', 0, 0.2, 'S.5.2.4.11',
         ['reflector_masked'], masked => masked ? 0 : 0.2, prerequisites.following);
     }
+    for (const row of items) {
+      for (const [key, value] of Object.entries(row.evidence)) {
+        if (typeof value !== 'string') continue;
+        const selected = fields.find(field => field.key === key)?.bands?.find(band => band.value === value);
+        if (selected) (row.evidence_bands ??= {})[key] = selected.label;
+      }
+      if (row.evidence_bands && !row.value_source) row.value_source = 'band';
+    }
     return items;
   }
 
-  function evaluate(adb, low, high, scenes, evidence) {
+  function evaluate(adb, low, high, scenes, evidence, details) {
     const groups = {};
     for (const [group, rules, data] of [['low_beam', lowRules, low], ['high_beam', highRules, high]]) {
       groups[group] = Object.entries(rules).map(([key, rule]) => opticalRow(group, key, rule, data[key], adb));
@@ -195,7 +285,7 @@
           scenario_values_m: values, missing_scenarios: missing};
       });
     }
-    const items = [...Object.values(groups).flat(), ...adjustments(evidence, adb)];
+    const items = [...Object.values(groups).flat(), ...adjustments(evidence, adb, details)];
     const missing = items.filter(r => r.score == null).map(r => r.id);
     const report = {items, missing, unassessed_count: missing.length, complete: !missing.length,
       score_precision: {score: 'PPT：光学分项三位，再汇总', regulation_score: '附录 S：光学分项两位，固定加扣分按表值汇总'}};
@@ -230,27 +320,17 @@
   function applyGlare(pair, adb, evidence, details, optics) {
     const field = adb ? 'adb_glare_lm' : 'basic_glare_lm';
     const key = adb ? 'adb_glare_50m' : 'basic_glare';
-    if (evidence[field] != null) {
-      details[key] = {source: '输入的眩光测量值', flux_lm: evidence[field]};
-      return;
-    }
+    if (evidence[field] != null) return;
     try {
       details[key] = optics.weightedFlux(pair, adb);
+      if (![details[key].flux_lm, details[key].grid_delta_lm].every(n => Number.isFinite(n) && n >= 0))
+        throw new RangeError('IES 眩光积分未得到有效通量，请复核配光或填写实测通量');
     } catch (err) {
       if (!(err instanceof RangeError)) throw err;
       details[key] = {status: 'not_evaluated', reason: err.message};
       return;
     }
-    const result = details[key];
-    const area = evidence.position_lamp_area_cm2;
-    if (area != null) {
-      const limits = adb ? [area <= 60 ? 0.30 : 0.36] : (area <= 60 ? [0.26, 0.63, 0.77] : [0.26, 0.72, 0.83]);
-      if (limits.some(t => Math.abs(result.flux_lm - t) <= result.grid_delta_lm)) {
-        Object.assign(result, {status: 'not_evaluated', reason: '积分步长加密的差值覆盖眩光扣分阈值，需实测通量'});
-        return;
-      }
-    }
-    evidence[field] = result.flux_lm;
+    evidence[field] = details[key].flux_lm;
   }
 
   function calculate(config, loadGrid) {
@@ -317,7 +397,7 @@
       details[name] = rows;
       for (const [key, row] of Object.entries(rows)) target[key] = row.value_m;
     }
-    const report = evaluate(adb, low, high, scenes, evidence);
+    const report = evaluate(adb, low, high, scenes, evidence, details);
     let hasMeasured = false;
     for (const item of report.items) {
       if (!['low_beam', 'high_beam'].includes(item.group) || item.value_m == null) continue;

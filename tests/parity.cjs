@@ -148,7 +148,15 @@ test('B30X raw IES parity with the 260114 desktop reference', {skip: !process.en
   assert.equal(row(result24, 'adjustments.basic_glare').score, -1);
   assert.equal(row(result24, 'adjustments.basic_glare').value_source, 'ies');
   assert.ok(Math.abs(result24.measurement_details.basic_glare.flux_lm - 0.0853753) < 1e-5);
-  assertB30X(current.calculate(cfg, loadGrid));
+  const result27 = current.calculate(cfg, loadGrid);
+  assertB30X(result27, -1);
+  const glare = row(result27, 'basic_glare');
+  assert.ok(Math.abs(glare.evidence.basic_glare_lm - 0.0853753) < 1e-5);
+  assert.equal(glare.evidence.position_lamp_area_cm2, null);
+  assert.equal(glare.value_source, 'ies');
+  assert.equal(glare.score, -1);
+  assert.equal(result27.missing.length, 13);
+  assert.equal(result27.total, null);
 });
 
 test('2024 keeps basic versus ADB glare deductions across mode switches and project saves', async () => {
