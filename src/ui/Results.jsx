@@ -6,6 +6,9 @@ const regulation = value => value == null ? '—' : value.toFixed(3).replace(/0$
 const sourceLabels = {
   default: '模板默认 0 分', evidence: '审核录入', ies: 'IES 工程估算', measured: '录入实测值', mixed: 'IES 与实测值'
 };
+const glareDetails = {basic_glare: 'basic_glare', adb_glare: 'adb_glare_50m'};
+const lumens = value => Number.isFinite(value) ? value.toFixed(6) + ' lm' : null;
+const sourceLabel = row => row.value_source === 'evidence' && row.score == null ? '人工待评' : sourceLabels[row.value_source];
 
 function ScoreFilter({id, value, onChange}) {
   return <label className="filter-label">筛选
@@ -21,7 +24,8 @@ function ScoreFilter({id, value, onChange}) {
 
 function ItemDetails({row, year, report, onClose}) {
   const itemId = row.id.split('.').at(-1);
-  const details = report?.measurement_details?.[row.group]?.[itemId] ?? row.scenario_values_m;
+  const glare = row.group === 'penalty' && report?.measurement_details?.[glareDetails[itemId]];
+  const details = glare || report?.measurement_details?.[row.group]?.[itemId] || row.scenario_values_m;
   const info = [
     ['评价版本', 'C-NCAP ' + year],
     ['组别', globalThis.CNCAPProject.groups[row.group]],
@@ -29,7 +33,10 @@ function ItemDetails({row, year, report, onClose}) {
     ['测试值', row.value_m == null ? null : ppt(row.value_m) + ' m'],
     ['PPT 得分', report ? ppt(row.score) : '待计算'],
     ['规程得分', report ? regulation(row.regulation_score) : '待计算'],
-    ['取值来源', sourceLabels[row.value_source]],
+    ['取值来源', sourceLabel(row)],
+    ['区域加权光通量', lumens(glare?.flux_lm)],
+    ['加密前后加权光通量差', lumens(glare?.grid_delta_lm)],
+    ['权重为 1 的分区光通量合计', lumens(glare?.weight1_total_lm)],
     ['评分均值', row.mean_m == null ? null : row.mean_m + ' m'],
     ['标准偏差', row.sd_m == null ? null : row.sd_m + ' m'],
     ['满分界限', row.upper_m == null ? null : row.upper_m + ' m'],
@@ -38,6 +45,11 @@ function ItemDetails({row, year, report, onClose}) {
   return <Dialog title={row.label} onClose={onClose}>
     <dl className="kv">{info.filter(([, value]) => value != null && value !== '').map(([name, value]) =>
       <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}</dl>
+    {glare?.weight1_cells?.length > 0 && <details><summary>权重为 1 的分区</summary>
+      <table><thead><tr><th>行</th><th>列</th><th>光通量 (lm)</th><th>加密前后差值 (lm)</th></tr></thead>
+        <tbody>{glare.weight1_cells.map(cell => <tr key={cell.row + '-' + cell.column}>
+          <td>{cell.row}</td><td>{cell.column}</td><td>{cell.flux_lm.toFixed(6)}</td><td>{cell.grid_delta_lm.toFixed(6)}</td>
+        </tr>)}</tbody></table></details>}
     {report && details && <details><summary>测量明细</summary><pre>{JSON.stringify(details, null, 2)}</pre></details>}
   </Dialog>;
 }
@@ -64,6 +76,8 @@ function Summary({report, items}) {
 }
 
 function ScoreRow({row, assessed, onSelect}) {
+  const glare = row.id === 'adjustments.basic_glare' || row.id === 'adjustments.adb_glare';
+  const source = glare || row.value_source === 'default' ? sourceLabel(row) : null;
   const cells = [
     assessed ? ppt(row.value_m) : '—',
     assessed && row.score == null ? '未评定' : ppt(assessed ? row.score : null),
@@ -72,7 +86,7 @@ function ScoreRow({row, assessed, onSelect}) {
   ];
   return <tr data-row={row.id}>
     <td><button className="row-link" onClick={() => onSelect(row.id)}>{row.label}</button>
-      {assessed && row.value_source === 'default' && <small>模板默认</small>}
+      {assessed && source && <small>{source}</small>}
     </td>
     {cells.map((value, i) => <td key={i} className={value === '未评定' || value === '—' ? 'pending' : undefined}>{value}</td>)}
   </tr>;

@@ -17,7 +17,8 @@ globalThis.CNCAPComparison = (() => {
     'low_beam.intersection_width', 'low_beam.curve_width',
     ...[1, 2, 3, 4, 5].map(i => 'high_beam.point' + i)
   ]);
-  const sourceNames = {measured: '实测', ies: 'IES', mixed: 'IES 与实测', default: '模板默认 0 分', evidence: '审核录入'};
+  const sourceNames = {measured: '实测', ies: 'IES 工程估算', mixed: 'IES 与实测', default: '模板默认 0 分', evidence: '审核录入'};
+  const itemSource = item => item.value_source === 'evidence' && item.score == null ? '人工待评' : sourceNames[item.value_source];
   const projections = {radial: '径向', vertical: '垂直', horizontal: '水平'};
   const dash = '—';
 
@@ -70,7 +71,7 @@ globalThis.CNCAPComparison = (() => {
     if (row.note) return row.note;
     if (row.edition) {
       const item = row[row.edition];
-      const source = sourceNames[item.value_source];
+      const source = itemSource(item);
       return [row.edition + ' 版单列', source, item.score == null ? '未评定' : null].filter(Boolean).join(' · ');
     }
     const left = row['2024']?.value_source;
@@ -139,7 +140,7 @@ globalThis.CNCAPComparison = (() => {
       const matches = filter === 'all' || filter === row.group || (filter === 'pending' && pending && row.group !== 'summary');
       if (!matches) continue;
       const name = groupNames[row.group] + (row.edition ? ' · ' + row.edition : '');
-      const note = row.edition ? sourceNames[row[row.edition].value_source] : sourceNote(row, outcomes);
+      const note = row.edition ? itemSource(row[row.edition]) : sourceNote(row, outcomes);
       const cells = [];
       for (const column of columns) {
         for (const [metric] of metrics) {

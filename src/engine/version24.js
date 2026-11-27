@@ -20,6 +20,7 @@ globalThis.CNCAP2024 = (() => {
   ];
   const scenarios = ["oncoming_50", "oncoming_100", "oncoming_200",
     "following_50", "following_100", "following_200"];
+  const glareDetails = {basic_glare: "basic_glare", adb_glare: "adb_glare_50m"};
   const field = (key, label, choices, mode = {}) => ({key, label, choices, type: "select", unit: "分", ...mode});
   const fields = [
     field("adaptive_low_beam", "自适应近光功能", [0, .1, .2, .3]),
@@ -46,6 +47,49 @@ globalThis.CNCAP2024 = (() => {
     const unknown = Object.keys(value).filter(k => !allowed.includes(k));
     if (unknown.length) throw new Error(name + " 含未知字段 " + unknown.join("、"));
     return value;
+  }
+
+  function glareDecision(metric, adb, oncoming) {
+    const lower = metric.flux_lm - metric.grid_delta_lm;
+    const upper = metric.flux_lm + metric.grid_delta_lm;
+    const thresholdReview = "粗细积分结果的差值覆盖扣分界限，需复核实测通量";
+    const scored = (score, reason) => ({status: "ok", score, reason});
+    const pending = reason => ({status: "not_evaluated", score: null, reason});
+    if (oncoming) {
+      if (upper <= 0.30) return scored(0, "ADB 对向 50 m 加权通量不超过 0.30 lm");
+      if (lower > 0.30) return scored(-0.4, "ADB 对向 50 m 加权通量超过 0.30 lm");
+      return pending(thresholdReview);
+    }
+    const full = adb ? -0.6 : -1;
+    if (upper < 0.26) return scored(full, "基础近光加权通量低于 0.26 lm");
+    if (lower > 0.77) return scored(full, "基础近光加权通量超过 0.77 lm");
+
+    // §3.2.2.2.4.4 says “所有测试区域光通量” without specifying a sum
+    // or a per-cell rule. Only assign a score shared by these readings.
+    if (metric.weight1_cells.every(cell => cell.flux_lm - cell.grid_delta_lm > 0.38))
+      return scored(full, "权重为 1 的所有单格通量均超过 0.38 lm");
+    if (lower === 0.26 && upper === 0.26)
+      return pending("规程的免罚区间和重罚区间均未明确包含恰好 0.260 lm，需人工复核");
+    if (lower <= 0.26 || upper > 0.77) return pending(thresholdReview);
+    if (metric.weight1_total_lm + metric.weight1_total_delta_lm > 0.38) {
+      return pending(metric.weight1_total_lm - metric.weight1_total_delta_lm <= 0.38
+        ? "权重为 1 的区域合计通量接近 0.38 lm，需复核实测通量"
+        : "权重为 1 的区域合计超过 0.38 lm，按单格与合计无法得到一致结论，需人工复核");
+    }
+    if (upper <= 0.63) return scored(0, "加权通量在 (0.26, 0.63] lm，权重为 1 的区域符合 0.38 lm 条件");
+    if (lower > 0.63) return scored(adb ? -0.3 : -0.5,
+      "加权通量在 (0.63, 0.77] lm，权重为 1 的区域符合 0.38 lm 条件");
+    return pending(thresholdReview);
+  }
+
+  function estimateGlare(pair, adb, oncoming) {
+    try {
+      const metric = globalThis.CNCAPOptics.weightedFlux2024(pair, oncoming);
+      return {...metric, ...glareDecision(metric, adb, oncoming)};
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return {source: "3.2.2.2.4.4 / 图 3-68", status: "not_evaluated", score: null, reason: error.message};
+    }
   }
 
   function calculate(config, loadGrid) {
@@ -88,6 +132,10 @@ globalThis.CNCAP2024 = (() => {
           return {y_m: 0, ...spec, grid};
         });
         const pair = globalThis.CNCAPOptics.makePair(...lamps);
+        const glareKey = name === "low_beam" ? "basic_glare" : name === "oncoming_50" ? "adb_glare" : null;
+        if (glareKey && !Object.hasOwn(entries, glareKey)) {
+          details[glareDetails[glareKey]] = estimateGlare(pair, adb, glareKey === "adb_glare");
+        }
         const result = rules === high ? globalThis.CNCAPOptics.highBeam(pair)
           : globalThis.CNCAPOptics.lowBeam(pair, {legacyNegativeWidths: true});
         for (const [key, row] of Object.entries(result)) {
@@ -150,15 +198,18 @@ globalThis.CNCAP2024 = (() => {
     }
     for (const {key, label, choices} of options) {
       const entered = Object.hasOwn(entries, key);
-      const value = entered ? entries[key] : 0;
+      const estimate = details[glareDetails[key]];
+      const value = entered ? entries[key] : estimate ? estimate.score : 0;
       if (value !== null && !choices.includes(value))
         throw new Error(label + " 得分应选择 " + choices.join("、"));
       const maximum = Math.max(...choices);
       items.push({id: "adjustments." + key, group: maximum > 0 ? "bonus" : "penalty",
-        label, value_m: null, min_score: Math.min(...choices), max_score: maximum, clause,
+        label, value_m: null, min_score: Math.min(...choices), max_score: maximum,
+        clause: glareDetails[key] ? "3.2.2.2.4.4 / " + clause : clause,
         score: value, regulation_score: value, status: value === null ? "not_evaluated" : "scored",
-        value_source: !entered ? "default" : value === null ? null : "evidence",
-        evidence: {[key]: value}, reason: !entered ? "沿用 2024 模板默认 0 分" : value === null ? "待审核" : ""});
+        value_source: estimate ? "ies" : !entered ? "default" : value === null && !glareDetails[key] ? null : "evidence",
+        evidence: estimate ? {} : {[key]: value},
+        reason: estimate ? estimate.reason : !entered ? "沿用 2024 模板默认 0 分" : value === null ? "待审核" : ""});
     }
     const missing = items.filter(row => row.score === null).map(row => row.id);
     const usesIES = Object.keys(inputs).length > 0;

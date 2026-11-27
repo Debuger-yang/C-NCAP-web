@@ -404,7 +404,9 @@ globalThis.CNCAPOptics = (() => {
     return rows;
   }
 
-  function weightedFlux(pair, adb = false) {
+  // 2024 Fig. 3-68 and 2027 Fig. S.11 share the same 50 m screen.
+  // Rows run top to bottom and columns run from vehicle left to right.
+  function glareFluxGrids(pair, adb, includeWeight1) {
     const weights = adb ? [[0.2], [0.5], [1], [1], [0.5]] : [
       [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], [0.2, 0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.2],
       [0.2, 0.2, 0.5, 1, 1, 1, 0.5, 0.2], [0.2, 0.2, 0.5, 1, 1, 1, 0.5, 0.2],
@@ -413,25 +415,65 @@ globalThis.CNCAPOptics = (() => {
     const [xmin, xmax] = adb ? [-4.2, -1.75] : [-7.9, 1.3];
     const w = (xmax - xmin) / weights[0].length;
     const h = (1.62 - 0.93) / 5;
+    function verticalLux(x, z) {
+      const lux = pair.lux(x, 50, z, "vertical");
+      if (!Number.isFinite(lux) || lux < 0) throw new RangeError("眩光积分区域超出有效配光范围");
+      return lux;
+    }
+    // A clipped IES can cover all interior midpoints but miss a strip at
+    // the edge. Check the outline as well for the 2024 estimate.
+    if (includeWeight1) {
+      for (let i = 0; i <= weights[0].length * 16; ++i) {
+        const x = xmin + w * i / 16;
+        verticalLux(x, 0.93);
+        verticalLux(x, 1.62);
+      }
+      for (let j = 1; j < weights.length * 16; ++j) {
+        const z = 1.62 - h * j / 16;
+        verticalLux(xmin, z);
+        verticalLux(xmax, z);
+      }
+    }
     function integrate(n) {
       let sum = 0;
+      const weight1Cells = [];
       weights.forEach((row, j) => row.forEach((weight, i) => {
+        let cellSum = 0;
+        const weight1 = includeWeight1 && weight === 1;
         for (let iz = 0; iz < n; ++iz) {
           const z = 1.62 - h * (j + (iz + 0.5) / n);
           for (let ix = 0; ix < n; ++ix) {
             const x = xmin + w * (i + (ix + 0.5) / n);
-            const lux = pair.lux(x, 50, z, "vertical");
-            if (!Number.isFinite(lux) || lux < 0) throw new RangeError("眩光积分区域超出有效配光范围");
+            const lux = verticalLux(x, z);
             sum += weight * lux;
+            if (weight1) cellSum += lux;
           }
         }
+        if (weight1) weight1Cells.push({row: j + 1, column: i + 1, flux_lm: cellSum * w * h / n ** 2});
       }));
-      return sum * w * h / n ** 2;
+      return {flux: sum * w * h / n ** 2, weight1Cells};
     }
-    const coarse = integrate(8), fine = integrate(16);
-    return {flux_lm: fine, grid_delta_lm: Math.abs(fine - coarse),
+    return [integrate(8), integrate(16)];
+  }
+
+  function weightedFlux(pair, adb = false) {
+    const [coarse, fine] = glareFluxGrids(pair, adb, false);
+    return {flux_lm: fine.flux, grid_delta_lm: Math.abs(fine.flux - coarse.flux),
       grid: "16 × 16 samples per weight cell", source: "S.5.2.4.4 / Fig S.11"};
   }
 
-  return {parseIES, makePair, lowBeam, lowBeam260114, highBeam, adbScene, weightedFlux};
+  function weightedFlux2024(pair, adb = false) {
+    const [coarse, fine] = glareFluxGrids(pair, adb, true);
+    const weight1Cells = fine.weight1Cells.map((cell, i) => ({
+      ...cell, grid_delta_lm: Math.abs(cell.flux_lm - coarse.weight1Cells[i].flux_lm)
+    }));
+    const sumFlux = cells => cells.reduce((sum, cell) => sum + cell.flux_lm, 0);
+    const weight1Total = sumFlux(weight1Cells);
+    return {flux_lm: fine.flux, grid_delta_lm: Math.abs(fine.flux - coarse.flux),
+      weight1_cells: weight1Cells, weight1_total_lm: weight1Total,
+      weight1_total_delta_lm: Math.abs(weight1Total - sumFlux(coarse.weight1Cells)),
+      grid: "各权重格内 8 × 8 与 16 × 16 中点积分", source: "3.2.2.2.4.4 / 图 3-68"};
+  }
+
+  return {parseIES, makePair, lowBeam, lowBeam260114, highBeam, adbScene, weightedFlux, weightedFlux2024};
 })();

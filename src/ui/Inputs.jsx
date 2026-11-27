@@ -102,11 +102,13 @@ function EvidenceField({field, value, save}) {
   const caption = field.label + (field.unit ? ' (' + field.unit + ')' : '');
   if (field.type === 'select') {
     const selected = value === undefined ? '' : value === null ? 'pending' : String(value);
+    const glare = field.key === 'basic_glare' || field.key === 'adb_glare';
     return <label>{caption}<select id={id} value={selected} onChange={event => {
       const choice = event.target.value;
       save(choice === '' ? undefined : choice === 'pending' ? null : Number(choice));
     }}>
-      <option value="">模板默认 0 分</option><option value="pending">待评定</option>
+      <option value="">{glare ? '自动（IES 估算，无配光时模板默认 0 分）' : '模板默认 0 分'}</option>
+      <option value="pending">待评定</option>
       {field.choices.map(n => <option value={String(n)} key={n}>{n.toFixed(3)} 分</option>)}
     </select></label>;
   }
@@ -137,7 +139,8 @@ function Evidence({project, onChange}) {
   const evidence = project.evidence[project.year];
   return <>
     <p id="evidence-note" className="field-note">{project.year === '2024'
-      ? '2024 修复版沿用模板默认 0 分。可逐项选择审核分数，或设为待评定。'
+      ? '基础近光眩光使用左右近光 IES' + (project.hasAdb ? '，ADB 眩光使用对向 50 m 工况的左右灯 IES' : '') +
+        '。选择分数或「待评定」可覆盖自动结果，选回「自动」可恢复估算。其他加扣分项默认 0 分。'
       : '按功能审核和实车试验记录填写。留空的必需项计为未评定。'}</p>
     <div id="evidence-fields">{P.fields(project).map(field => <div className="field-row" key={field.key}>
       <EvidenceField field={field} value={evidence[field.key]} save={value => {

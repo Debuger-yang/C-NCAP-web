@@ -33,7 +33,7 @@ test('two distinct JSON lamp paths cannot silently resolve to the sole matching 
   assert.equal(project.resolve(files, 'lamp.ies', ['lamp.ies', 'lamp.ies']), 'vehicle/left/lamp.ies');
 });
 const regulationScores = [1.5, 0.92, 1.5, 1.36, 1.2, 1, 0.39, 0.18, 0.4, 0.23];
-function assertB30X(report) {
+function assertB30X(report, adjustment = 0) {
   const optical = report.items.filter(r => ['low_beam', 'high_beam'].includes(r.group));
   for (const r of optical) {
     const [group, metric] = r.id.split('.');
@@ -41,8 +41,8 @@ function assertB30X(report) {
   }
   assert.deepEqual(optical.map(r => r.score), opticalScores);
   assert.deepEqual(optical.map(r => r.regulation_score), regulationScores);
-  assert.equal(report.known_subtotal, 8.670);
-  assert.equal(report.regulation_known_subtotal, 8.68);
+  assert.equal(report.known_subtotal, 8.670 + adjustment);
+  assert.equal(report.regulation_known_subtotal, 8.68 + adjustment);
 }
 
 test('edition switch preserves B30X measurements and keeps each set of adjustments separate', () => {
@@ -143,7 +143,12 @@ test('B30X raw IES parity with the 260114 desktop reference', {skip: !process.en
     return grids.get(name);
   }
   const cfg = {has_adb: false, photometry: {projection: 'radial', low_beam: pair('LB'), high_beam: pair('HB')}};
-  for (const engine of [old, current]) assertB30X(engine.calculate(cfg, loadGrid));
+  const result24 = old.calculate(cfg, loadGrid);
+  assertB30X(result24, -1);
+  assert.equal(row(result24, 'adjustments.basic_glare').score, -1);
+  assert.equal(row(result24, 'adjustments.basic_glare').value_source, 'ies');
+  assert.ok(Math.abs(result24.measurement_details.basic_glare.flux_lm - 0.0853753) < 1e-5);
+  assertB30X(current.calculate(cfg, loadGrid));
 });
 
 test('2024 keeps basic versus ADB glare deductions across mode switches and project saves', async () => {

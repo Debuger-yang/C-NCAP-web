@@ -45,3 +45,20 @@ test('failed edition and incomplete editions are distinct and a complete valid s
   const both = sheetRows({'2024': {report: r}, '2027': {report: report([], {total: 8.32, regulation_total: 8.32})}});
   assert.deepEqual(both.find(row => row[0] === '整车总分').slice(4, 10), [8.502, 8.32, -.182, 8.51, 8.32, -.19]);
 });
+
+test('2024 glare comparison keeps sources and deductions separate from distances', () => {
+  for (const [score, value_source, sourceLabel] of [
+    [-.5, 'ies', 'IES 工程估算'], [0, 'evidence', '审核录入'],
+    [null, 'evidence', '人工待评'], [0, 'default', '模板默认 0 分']
+  ]) {
+    const item = {id: 'adjustments.basic_glare', label: '基础近光对向眩光', group: 'penalty',
+      value_m: null, score, regulation_score: score, value_source};
+    const outcomes = {'2024': {report: report([item])}};
+    const row = sheetRows(outcomes).find(r => r[0].includes(item.label));
+    assert.equal(row[1], '—');
+    assert.equal(row[4], score ?? '未评定');
+    assert.ok(row[10].includes(sourceLabel));
+    const [shown] = globalThis.CNCAPComparison.viewSections(outcomes, 'penalty').values().next().value;
+    assert.equal(shown.note, sourceLabel);
+  }
+});

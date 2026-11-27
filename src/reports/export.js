@@ -8,7 +8,7 @@ globalThis.CNCAPExport = (() => {
   const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const encoder = new TextEncoder();
   const groups = {low_beam: "基础近光", high_beam: "远光", adb: "自适应远光", bonus: "加分项", penalty: "扣分项"};
-  const sources = {ies: "IES 工程估算", measured: "录入实测值", mixed: "IES 与实测值", default: "模板默认值", evidence: "录入审核结果"};
+  const sources = {ies: "IES 工程估算", measured: "录入实测值", mixed: "IES 与实测值", default: "模板默认 0 分", evidence: "录入审核结果"};
 
   // Store ZIP entries without compression. Workbook XML uses UTF-8 and all
   // internal file names are ASCII. Workbook sizes here fit standard ZIP32.
@@ -131,7 +131,7 @@ globalThis.CNCAPExport = (() => {
       rows.push(["汇总", label, null, score, regulation, null, null, state]);
     }
     for (const item of report.items) {
-      const source = sources[item.value_source] || item.value_source;
+      const source = item.value_source === "evidence" && item.score == null ? "人工待评" : sources[item.value_source] || item.value_source;
       const note = item.reason || item.missing_scenarios?.join("、") || (item.score == null ? "缺少有效测量值或审核数据" : "");
       rows.push([groups[item.group], item.label, item.value_m, item.score, item.regulation_score, item.min_score ?? 0,
         item.max_score, item.score == null ? "未评定" : "已评", item.clause, item.mean_m, item.sd_m, item.upper_m, source, note]);
