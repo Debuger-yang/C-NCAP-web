@@ -36,7 +36,10 @@ globalThis.CNCAPProject = (() => {
     if (beam === 'high_beam') return high;
     if (beam === 'low_beam' || year === '2024') return low;
     const base = Object.entries(low).slice(0, 3);
-    return Object.fromEntries([...base, ...base.map(([k, v]) => [k + '_1_5m', v + '（1.5 m 高）'])]);
+    return Object.fromEntries([
+      ...base.map(([k, v]) => [k, v + (k === 'pedestrian' ? '（0.25 m）' : '（路面）')]),
+      ...base.map(([k, v]) => [k + '_1_5m', v + '（1.5 m）'])
+    ]);
   }
 
   function fresh() {
@@ -59,6 +62,8 @@ globalThis.CNCAPProject = (() => {
       hasAdb: false,
       lamps,
       measurements,
+      iasi: {measurements: {low_beam: {}, high_beam: {}, glare: {}}, evidence: {}},
+      oem: {brand: 'changan', profiles: {}},
       evidence: {
         2024: {},
         2027: {}
@@ -84,6 +89,8 @@ globalThis.CNCAPProject = (() => {
   }
 
   function engine(year) {
+    if (year === 'oem') return globalThis.OEMLighting;
+    if (year === 'iasi2026') return globalThis.CIASI2026;
     return year === '2024' ? globalThis.CNCAP2024 : globalThis.CNCAP2027;
   }
 
@@ -94,15 +101,34 @@ globalThis.CNCAPProject = (() => {
   }
 
   function active(s) {
-    return s.hasAdb ? beams : beams.slice(0, 2);
+    return s.hasAdb && s.year !== 'oem' ? beams : beams.slice(0, 2);
   }
 
   function lampReferences(project) {
+    if (project.year === 'iasi2026') return [];
     return active(project).flatMap(beam =>
       sides.map(side => project.lamps[beam][side].ies).filter(Boolean));
   }
 
   function config(s) {
+    if (s.year === 'oem') {
+      const {brand, profiles} = s.oem;
+      const {projection, step_m, max_distance_m, half_width_m} = s.options;
+      const photometry = {projection, step_m, max_distance_m, half_width_m};
+      for (const beam of active(s)) {
+        const lamps = sides.filter(side => s.lamps[beam][side].ies);
+        if (lamps.length) photometry[beam] = Object.fromEntries(lamps.map(side => [side, {...s.lamps[beam][side]}]));
+      }
+      return structuredClone({edition:'oem', brand, project:s.project, ...profiles[brand], photometry});
+    }
+    if (s.year === 'iasi2026') {
+      const input = structuredClone({edition: s.year, project: s.project, ...s.iasi});
+      if (input.evidence.has_adb === false) {
+        for (const field of engine(s.year).fields)
+          if (field.type === 'adb') delete input.evidence[field.key];
+      }
+      return input;
+    }
     const photometry = s.year === '2024' ? {
       projection: 'radial'
     } : {
@@ -248,7 +274,43 @@ globalThis.CNCAPProject = (() => {
     return editions.size ? [...editions][0] : current;
   }
 
+  function importLamp(s, year, beam, side, raw) {
+    const spec = objectFields(raw, beam + '.' + side, lampKeys);
+    if (typeof spec.ies !== 'string' || !spec.ies.trim()) throw Error(beam + '.' + side + ' 缺少 IES 路径');
+    for (const key of lampKeys.slice(1)) {
+      const optional = ['yaw_deg','pitch_deg'].includes(key) || (year === '2024' && key === 'y_m');
+      if (optional && !Object.hasOwn(spec, key)) continue;
+      if (!Number.isFinite(spec[key]) || (key === 'z_m' && spec[key] <= 0)) throw Error(beam + '.' + side + '.' + key + ' 灯位参数无效');
+    }
+    Object.assign(s.lamps[beam][side], spec);
+  }
+
   function fromConfig(raw, current, assets) {
+    if (raw?.edition === 'oem') {
+      objectFields(raw, '车企项目', ['edition','project','brand','values','variant','geometry','photometry']);
+      if ('project' in raw && typeof raw.project !== 'string') throw Error('project 需要项目名称');
+      const {brand, values, geometry, variant} = raw;
+      const profile = Object.fromEntries(Object.entries({values, geometry, variant}).filter(([,v]) => v !== undefined));
+      engine('oem').validateProfile(brand,profile);
+      const s = fresh();
+      Object.assign(s,{year:'oem',project:raw.project ?? '',oem:{brand,profiles:{[brand]:profile}},assets:new Map(assets)});
+      const optionKeys = ['projection','max_distance_m','half_width_m','step_m'];
+      const optics = optionalMap(raw, 'photometry', 'photometry', [...active(s),...optionKeys]);
+      for (const key of optionKeys) if (Object.hasOwn(optics,key)) s.options[key] = optics[key];
+      for (const beam of active(s))
+        for (const [side,spec] of Object.entries(optionalMap(optics,beam,beam,sides))) importLamp(s,'oem',beam,side,spec);
+      return s;
+    }
+    if (raw?.edition === 'iasi2026') {
+      const s = fresh();
+      s.year = raw.edition;
+      s.project = raw.project ?? '';
+      s.assets = new Map(assets);
+      objectFields(raw, 'C-IASI 项目', ['edition', 'project', 'measurements', 'evidence']);
+      if (typeof s.project !== 'string') throw Error('project 需要项目名称');
+      s.iasi = readIasi(s.iasi, raw.measurements, raw.evidence);
+      return s;
+    }
     objectFields(raw, '配置', ['edition', 'project', 'has_adb', 'photometry', 'measurements', 'adjustments', 'evidence']);
     if (typeof raw.has_adb !== 'boolean') throw Error('项目中缺少有效的 has_adb 车型配置。');
     if ('project' in raw && typeof raw.project !== 'string') throw Error('project 需要项目名称');
@@ -261,7 +323,7 @@ globalThis.CNCAPProject = (() => {
       ]) {
       optionalMap(source, 'adb_scenarios', label + '.adb_scenarios', raw.has_adb ? scenes : []);
     }
-    const year = importEdition(raw, current, measured, optics);
+    const year = importEdition(raw, ['2024','2027'].includes(current) ? current : '2027', measured, optics);
     const s = fresh();
     s.year = year;
     s.project = raw.project ?? '';
@@ -287,16 +349,7 @@ globalThis.CNCAPProject = (() => {
       const groupSource = scenes.includes(beam) ? optics.adb_scenarios : optics;
       if (groupSource && Object.hasOwn(groupSource, beam)) {
         const pair = objectFields(groupSource[beam], beam, sides);
-        for (const side of sides) {
-          const spec = objectFields(pair[side], beam + '.' + side, lampKeys);
-          if (typeof spec.ies !== 'string' || !spec.ies.trim()) throw Error(beam + '.' + side + ' 缺少 IES 路径');
-          for (const key of lampKeys.slice(1)) {
-            const optional = ['yaw_deg', 'pitch_deg'].includes(key) || (year === '2024' && key === 'y_m');
-            if (optional && !Object.hasOwn(spec, key)) continue;
-            if (!Number.isFinite(spec[key]) || (key === 'z_m' && spec[key] <= 0)) throw Error(beam + '.' + side + '.' + key + ' 灯位参数无效');
-          }
-          Object.assign(s.lamps[beam][side], spec);
-        }
+        for (const side of sides) importLamp(s,year,beam,side,pair[side]);
       }
       const source = scenes.includes(beam) ? measured.adb_scenarios : measured;
       if (source && Object.hasOwn(source, beam)) s.measurements[beam] = {
@@ -321,6 +374,10 @@ globalThis.CNCAPProject = (() => {
       ...current
     } = s;
     const settings = structuredClone(current);
+    if (s.year !== 'oem' && !Object.keys(s.oem.profiles).length && s.oem.brand === 'changan') delete settings.oem;
+    // Older C-NCAP project readers can still open projects with no C-IASI data.
+    if (s.year !== 'iasi2026' && !Object.keys(s.iasi.evidence).length &&
+        Object.values(s.iasi.measurements).every(group => !Object.keys(group).length)) delete settings.iasi;
     const files = await Promise.all([...assets].map(([path, file]) => new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve({
@@ -344,8 +401,8 @@ globalThis.CNCAPProject = (() => {
       return fromConfig(raw, year, assets);
     }
     objectFields(raw, '前端项目', ['format', 'schema', 'settings', 'files']);
-    if (raw.schema !== 1 || !['2024', '2027'].includes(raw.settings?.year) || !Array.isArray(raw.files)) throw Error('不支持的前端项目格式。');
-    const data = objectFields(raw.settings, '项目设置', ['year', 'hasAdb', 'project', 'lamps', 'measurements', 'evidence', 'options', 'basicGlareByMode']);
+    if (raw.schema !== 1 || !['2024', '2027', 'iasi2026','oem'].includes(raw.settings?.year) || !Array.isArray(raw.files)) throw Error('不支持的前端项目格式。');
+    const data = objectFields(raw.settings, '项目设置', ['year', 'hasAdb', 'project', 'lamps', 'measurements', 'evidence', 'options', 'basicGlareByMode', 'iasi','oem']);
     const s = fresh();
     if (typeof data.hasAdb !== 'boolean' || typeof data.project !== 'string') throw Error('无效的项目属性。');
     Object.assign(s, {
@@ -353,6 +410,18 @@ globalThis.CNCAPProject = (() => {
       hasAdb: data.hasAdb,
       project: data.project
     });
+    if (Object.hasOwn(data, 'iasi')) {
+      const iasi = objectFields(data.iasi, 'C-IASI 设置', ['measurements', 'evidence']);
+      s.iasi = readIasi(s.iasi, iasi.measurements, iasi.evidence, true);
+    }
+    if (Object.hasOwn(data, 'oem')) {
+      const oem = objectFields(data.oem, '企业评价', ['brand','profiles']);
+      const api = engine('oem');
+      if (!Object.hasOwn(api.brands,oem.brand)) throw Error('未知的企标工作表');
+      const profiles = objectFields(oem.profiles, '企标数据', Object.keys(api.brands));
+      for (const [brand, values] of Object.entries(profiles)) api.validateProfile(brand,values);
+      s.oem = structuredClone(oem);
+    }
     const lamps = optionalMap(data, 'lamps', '灯位', beams);
     const measured = optionalMap(data, 'measurements', '测量值', beams);
     for (const beam of beams) {
@@ -390,6 +459,15 @@ globalThis.CNCAPProject = (() => {
         if (legacyPaths.has(spec.ies)) spec.ies = legacyPaths.get(spec.ies);
       }
     return s;
+  }
+  function readIasi(defaults, measurements = {}, evidence = {}, portableProject = false) {
+    const data = structuredClone({measurements: {...defaults.measurements,
+      ...objectFields(measurements, 'C-IASI 测量值', Object.keys(defaults.measurements))}, evidence});
+    // The project retains valid trial records while the user has the ADB option off.
+    const check = portableProject && evidence?.has_adb === false
+      ? {...data, evidence: {...evidence, has_adb: true}} : data;
+    engine('iasi2026').calculate(check);
+    return data;
   }
   return {
     fresh,

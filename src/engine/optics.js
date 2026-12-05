@@ -303,7 +303,14 @@ globalThis.CNCAPOptics = (() => {
     return sample;
   }
 
-  function distanceRows(field, grid, offsets, height, curve, clause) {
+  function coveredPeak(observed) {
+    if (observed.reason || observed.missing_after || observed.a >= observed.b) return null;
+    let peak = 0;
+    for (let i = observed.a; i <= observed.b; i++) peak = Math.max(peak, observed.values[i]);
+    return peak;
+  }
+
+  function distanceRows(field, grid, offsets, height, curve, clause, estimateUnreached = false) {
     const samples = [];
     for (const offset of offsets) {
       const x0 = curve ? offset / curveCos : offset;
@@ -311,31 +318,44 @@ globalThis.CNCAPOptics = (() => {
       const values = grid.map(measure);
       const coarse = observe(grid, values);
       const fine = observe(...refine(grid, values, measure));
+      const coarsePeak = estimateUnreached ? coveredPeak(coarse) : null;
+      const finePeak = estimateUnreached ? coveredPeak(fine) : null;
       for (const level of levels) {
-        samples.push({line_offset_m: offset, angle_right_deg: curve ? 5 : 0, z_m: height,
-          ...verify(longitudinal(coarse, level), longitudinal(fine, level), grid[1] - grid[0], true)});
+        const sample = verify(longitudinal(coarse, level), longitudinal(fine, level), grid[1] - grid[0], true);
+        if (coarsePeak !== null && finePeak !== null && coarsePeak < level && finePeak < level) {
+          sample.estimated_value_m = 0;
+          sample.peak_lx = Math.max(coarsePeak, finePeak);
+          sample.estimate_reason = "粗、细两次扫描在连续有效配光范围内均未达到阈值，工程估算按 0 m 计入。";
+        }
+        samples.push({line_offset_m: offset, angle_right_deg: curve ? 5 : 0, z_m: height, ...sample});
       }
     }
-    return summarize(samples, clause);
+    const row = summarize(samples, clause);
+    if (estimateUnreached && row.value_m === null) {
+      const distances = samples.map(s => s.value_m ?? s.estimated_value_m);
+      row.estimated_value_m = distances.every(Number.isFinite) ? average(distances) : null;
+      row.zero_filled_samples = samples.filter(s => s.estimated_value_m === 0).length;
+    }
+    return row;
   }
 
-  function width(observed) {
+  function width(observed, level = 3) {
     const {grid, values, a, b, ...meta} = observed;
-    const sample = {...meta, threshold_lx: 3, value_m: null};
+    const sample = {...meta, threshold_lx: level, value_m: null};
     if (meta.reason) return sample;
     const edges = [];
     for (let i = a; i < b; ++i)
-      if ((values[i] >= 3) !== (values[i + 1] >= 3)) edges.push(edgePosition(grid, values, i, 3));
+      if ((values[i] >= level) !== (values[i + 1] >= level)) edges.push(edgePosition(grid, values, i, level));
     sample.crossings = edges.length;
-    if (values[a] >= 3) edges.unshift(null);
-    if (values[b] >= 3) edges.push(null);
+    if (values[a] >= level) edges.unshift(null);
+    if (values[b] >= level) edges.push(null);
     const intervals = [];
     for (let i = 0; i < edges.length; i += 2) intervals.push([edges[i], edges[i + 1]]);
     sample.candidate_intervals_m = intervals;
     const center = intervals.find(([left, right]) => left !== null && right !== null && left <= 0 && right >= 0);
     if (center) return {...sample, selection: "含车辆中心线的连续亮区", edges_m: center, value_m: center[1] - center[0]};
     if (intervals.some(bounds => bounds.includes(null)))
-      return {...sample, reason: "横向有效范围未包围 3 lx 光型的两侧边界，且无独立闭合的中心亮区"};
+      return {...sample, reason: `横向有效范围未包围 ${level} lx 光型的两侧边界，且无独立闭合的中心亮区`};
     if (intervals.length === 1 && !meta.missing_before && !meta.missing_after) {
       const [left, right] = intervals[0];
       return {...sample, selection: "完整横线上唯一闭合亮区", edges_m: intervals[0], value_m: right - left};
@@ -398,7 +418,8 @@ globalThis.CNCAPOptics = (() => {
     const rows = {};
     for (const [key, offsets, height, curve] of lines) {
       for (const [id, z, proj] of [[key, height, projection], [key + "_1_5m", 1.5, projection_1_5m]]) {
-        rows[id] = distanceRows((x, y, h) => pair.lux(x, y, h, proj), grid, offsets, z, curve, "S.5.2.3.1");
+        rows[id] = distanceRows((x, y, h) => pair.lux(x, y, h, proj), grid, offsets, z, curve,
+          "S.5.2.3.1", id === key);
       }
     }
     return rows;
@@ -475,5 +496,6 @@ globalThis.CNCAPOptics = (() => {
       grid: "各权重格内 8 × 8 与 16 × 16 中点积分", source: "3.2.2.2.4.4 / 图 3-68"};
   }
 
-  return {parseIES, makePair, lowBeam, lowBeam260114, highBeam, adbScene, weightedFlux, weightedFlux2024};
+  return {parseIES, makePair, lowBeam, lowBeam260114, highBeam, adbScene, weightedFlux, weightedFlux2024,
+    contours: {positions, observe, refine, verify, longitudinal, width}};
 })();

@@ -273,29 +273,45 @@
       groups.adb = Object.entries(adbRules).map(([key, rule]) => {
         const values = Object.fromEntries(scenarios.map(name => [name, scenes[name]?.[key] ?? null]));
         const missing = scenarios.filter(name => values[name] == null);
+        const estimates = Object.fromEntries(missing.filter(name => details[name]?.[key]?.estimated_value_m != null)
+          .map(name => [name, details[name][key].estimated_value_m]));
+        const resolved = scenarios.map(name => values[name] ?? estimates[name]);
+        const available = resolved.every(value => value != null);
         // Sum the six scaled measurements with compensated summation before nonlinear scoring.
         let average = 0, error = 0;
-        if (!missing.length) for (const val of Object.values(values)) {
+        if (available) for (const val of resolved) {
           const corrected = val / scenarios.length - error;
           const next = average + corrected;
           error = (next - average) - corrected;
           average = next;
         }
-        return {...opticalRow('adb', key, rule, missing.length ? null : average, adb),
-          scenario_values_m: values, missing_scenarios: missing};
+        const row = opticalRow('adb', key, rule, available ? average : null, adb);
+        if (missing.length && available) {
+          row.status = 'estimated';
+          row.value_source = 'ies_estimate';
+          row.regulation_score = null;
+          row.reason = '部分测线在有效扫描范围内未达到阈值，工程估算将这些距离按 0 m 计入平均。规程得分待补相应工况实测值。';
+        } else if (available) {
+          const measuredCount = scenarios.filter(name => !details[name]?.[key] || details[name][key].source === '录入实测值').length;
+          row.value_source = measuredCount === 0 ? 'ies' : measuredCount === scenarios.length ? 'measured' : 'mixed';
+        }
+        return {...row, scenario_values_m: values, missing_scenarios: missing, scenario_estimates_m: estimates};
       });
     }
     const items = [...Object.values(groups).flat(), ...adjustments(evidence, adb, details)];
     const missing = items.filter(r => r.score == null).map(r => r.id);
     const report = {items, missing, unassessed_count: missing.length, complete: !missing.length,
       score_precision: {score: 'PPT：光学分项三位，再汇总', regulation_score: '附录 S：光学分项两位，固定加扣分按表值汇总'}};
+    report.regulation_missing = items.filter(r => r.regulation_score == null).map(r => r.id);
+    report.regulation_unassessed_count = report.regulation_missing.length;
+    report.regulation_complete = !report.regulation_missing.length;
     for (const prefix of ['', 'regulation_']) {
       const field = prefix + 'score';
       const sum = rows => rows.reduce((n, r) => n + Math.round((r[field] ?? 0) * 1000), 0) / 1000;
       report[prefix + 'base_subtotals'] = Object.fromEntries(Object.entries(groups)
         .map(([group, rows]) => [group, rows.some(r => r[field] == null) ? null : sum(rows)]));
       report[prefix + 'known_subtotal'] = sum(items);
-      report[prefix + 'total'] = missing.length ? null : Math.min(10, sum(items));
+      report[prefix + 'total'] = report[prefix + 'complete'] ? Math.min(10, sum(items)) : null;
     }
     return report;
   }
@@ -369,7 +385,7 @@
     const widths = ['intersection_width', 'curve_width'];
     for (const [name, , target] of tasks) {
       for (const key of Object.keys(target)) {
-        if (name !== 'low_beam' || !widths.includes(key)) {
+        if (!scenarios.includes(name) && (name !== 'low_beam' || !widths.includes(key))) {
           throw new Error(name + '.' + key + ' 同时提供了测量值和 IES，请选择数据来源');
         }
       }
@@ -392,13 +408,16 @@
         for (const row of Object.values(rows)) row.method = '2024（260114）五点评价：逐灯径向照度之和按左灯距离平方换算为光强';
       } else {
         rows = optics.adbScene(pair, {...options, projection_1_5m: upper});
+        for (const [key, value] of Object.entries(target)) {
+          rows[key] = {status: 'ok', value_m: value, source: '录入实测值', ies_estimate: rows[key]};
+        }
         if (name === 'oncoming_50') applyGlare(pair, true, evidence, details, optics);
       }
       details[name] = rows;
       for (const [key, row] of Object.entries(rows)) target[key] = row.value_m;
     }
     const report = evaluate(adb, low, high, scenes, evidence, details);
-    let hasMeasured = false;
+    let hasMeasured = Object.values(measuredScenes).some(data => Object.values(data).some(value => value != null));
     for (const item of report.items) {
       if (!['low_beam', 'high_beam'].includes(item.group) || item.value_m == null) continue;
       const key = item.id.split('.')[1];

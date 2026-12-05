@@ -16,6 +16,7 @@ const compiled = esbuild.buildSync({
     app: 'src/entry.js',
     site: 'src/style.css',
     worker: 'src/worker.js',
+    'oem-engine.bundle': 'src/engine/oem.js',
     'react-ui.bundle': 'src/App.jsx'
   },
   bundle: true,
@@ -111,5 +112,6 @@ function buildOffline(target) {
 }
 
 buildSite();
+replaceFile(path.join(root, 'oem-engine.bundle.js'), files['oem-engine.bundle.js']);
 replaceFile(path.join(root, 'react-ui.bundle.js'), licenses + files['react-ui.bundle.js']);
 if (process.argv[2]) buildOffline(process.argv[2]);

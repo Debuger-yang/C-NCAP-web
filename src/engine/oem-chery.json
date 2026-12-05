@@ -1,0 +1,586 @@
+{
+  "chery_passenger": {
+    "sheet": "奇瑞乘用车",
+    "items": [
+      {
+        "id": "lb_r02",
+        "beam": "low_beam",
+        "label": "A：5Lx等照度线覆盖最远距离",
+        "unit": "m",
+        "source": "B2:F2",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 5,
+          "z": null
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 75,
+            "cell": "C2"
+          },
+          "led_a": {
+            "limit": 120,
+            "cell": "D2"
+          },
+          "led_b": {
+            "limit": 110,
+            "cell": "E2"
+          },
+          "led_c": {
+            "limit": 100,
+            "cell": "F2"
+          }
+        }
+      },
+      {
+        "id": "lb_r03",
+        "beam": "low_beam",
+        "label": "B：20Lx等照度线覆盖最远距离",
+        "unit": "m",
+        "source": "B3:F3",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 20,
+          "z": null
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 43,
+            "cell": "C3"
+          },
+          "led_a": {
+            "limit": 65,
+            "cell": "D3"
+          },
+          "led_b": {
+            "limit": 60,
+            "cell": "E3"
+          },
+          "led_c": {
+            "limit": 55,
+            "cell": "F3"
+          }
+        }
+      },
+      {
+        "id": "lb_r04",
+        "beam": "low_beam",
+        "label": "C：20Lx等照度线在横向距离15~24m范围内最大纵向宽度",
+        "unit": "m",
+        "source": "B4:F4",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 20,
+          "z": null,
+          "stations_m": [
+            15,
+            24
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 12,
+            "cell": "C4"
+          },
+          "led_a": {
+            "limit": 16,
+            "cell": "D4"
+          },
+          "led_b": {
+            "limit": 16,
+            "cell": "E4"
+          },
+          "led_c": {
+            "limit": 16,
+            "cell": "F4"
+          }
+        }
+      },
+      {
+        "id": "lb_r05",
+        "beam": "low_beam",
+        "label": "D：50Lx等照度线在横向距离15~24m范围内最大纵向宽度",
+        "unit": "m",
+        "source": "B5:F5",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 50,
+          "z": null,
+          "stations_m": [
+            15,
+            24
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 8,
+            "cell": "C5"
+          },
+          "led_a": {
+            "limit": 10,
+            "cell": "D5"
+          },
+          "led_b": {
+            "limit": 10,
+            "cell": "E5"
+          },
+          "led_c": {
+            "limit": 8,
+            "cell": "F5"
+          }
+        }
+      },
+      {
+        "id": "lb_r06",
+        "beam": "low_beam",
+        "label": "E：5lx在横向距离5m最大纵向宽度",
+        "unit": "m",
+        "source": "B6:F6",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            5
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "base": 12,
+            "aux": null,
+            "cell": "C6"
+          },
+          "led_a": {
+            "base": 12,
+            "aux": 20,
+            "cell": "D6"
+          },
+          "led_b": {
+            "base": 12,
+            "aux": 20,
+            "cell": "E6"
+          },
+          "led_c": {
+            "base": 8,
+            "aux": 18,
+            "cell": "F6"
+          }
+        }
+      },
+      {
+        "id": "lb_r07",
+        "beam": "low_beam",
+        "label": "F：5lx等照度线在横向距离15~24m范围内最大纵向宽度",
+        "unit": "m",
+        "source": "B7:F7",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            15,
+            24
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 21,
+            "cell": "C7"
+          },
+          "led_a": {
+            "limit": 28,
+            "cell": "D7"
+          },
+          "led_b": {
+            "limit": 26,
+            "cell": "E7"
+          },
+          "led_c": {
+            "limit": 24,
+            "cell": "F7"
+          }
+        }
+      },
+      {
+        "id": "lb_r08",
+        "beam": "low_beam",
+        "label": "G：5lx等照度线在横向距离25~35m处的最大纵向宽度",
+        "unit": "m",
+        "source": "B8:F8",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            25,
+            35
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 22,
+            "cell": "C8"
+          },
+          "led_a": {
+            "limit": 30,
+            "cell": "D8"
+          },
+          "led_b": {
+            "limit": 28,
+            "cell": "E8"
+          },
+          "led_c": {
+            "limit": 26,
+            "cell": "F8"
+          }
+        }
+      },
+      {
+        "id": "lb_r09",
+        "beam": "low_beam",
+        "label": "H：5lx等照度线在横向距离50m处的纵向宽度",
+        "unit": "m",
+        "source": "B9:F9",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            50
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 20,
+            "cell": "C9"
+          },
+          "led_a": {
+            "limit": 29,
+            "cell": "D9"
+          },
+          "led_b": {
+            "limit": 27,
+            "cell": "E9"
+          },
+          "led_c": {
+            "limit": 25,
+            "cell": "F9"
+          }
+        }
+      },
+      {
+        "id": "hb_r10",
+        "beam": "high_beam",
+        "label": "A：5lx最远距离",
+        "unit": "m",
+        "source": "B10:F10",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 5,
+          "z": null
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 160,
+            "cell": "C10"
+          },
+          "led_a": {
+            "limit": 200,
+            "cell": "D10"
+          },
+          "led_b": {
+            "limit": 180,
+            "cell": "E10"
+          },
+          "led_c": {
+            "limit": 150,
+            "cell": "F10"
+          }
+        }
+      },
+      {
+        "id": "hb_r11",
+        "beam": "high_beam",
+        "label": "B：5lx在横向距离100m处的纵向宽度",
+        "unit": "m",
+        "source": "B11:F11",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            100
+          ]
+        },
+        "targets": [],
+        "variant_targets": {
+          "halogen": {
+            "limit": 14,
+            "cell": "C11"
+          },
+          "led_a": {
+            "limit": 20,
+            "cell": "D11"
+          },
+          "led_b": {
+            "limit": 18,
+            "cell": "E11"
+          },
+          "led_c": {
+            "limit": 12,
+            "cell": "F11"
+          }
+        }
+      }
+    ],
+    "variants": {
+      "halogen_base": "卤素 · 无辅助照明",
+      "halogen_aux": "卤素 · 有辅助照明",
+      "led_a_base": "LED A级 · 无辅助照明",
+      "led_a_aux": "LED A级 · 有辅助照明",
+      "led_b_base": "LED B级 · 无辅助照明",
+      "led_b_aux": "LED B级 · 有辅助照明",
+      "led_c_base": "LED C级 · 无辅助照明",
+      "led_c_aux": "LED C级 · 有辅助照明"
+    }
+  },
+  "chery_vave": {
+    "sheet": "奇瑞乘用车VAVE标准",
+    "items": [
+      {
+        "id": "lb_r02",
+        "beam": "low_beam",
+        "label": "A.5lx最远距离",
+        "unit": "m",
+        "source": "B2:C2",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 5,
+          "z": null
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 94,
+            "cell": "C2"
+          }
+        ]
+      },
+      {
+        "id": "lb_r03",
+        "beam": "low_beam",
+        "label": "B.20lx最远距离",
+        "unit": "m",
+        "source": "B3:C3",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 20,
+          "z": null
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 50,
+            "cell": "C3"
+          }
+        ]
+      },
+      {
+        "id": "lb_r04",
+        "beam": "low_beam",
+        "label": "C.20lx在横向距离15m-24m最大纵向宽度",
+        "unit": "m",
+        "source": "B4:C4",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 20,
+          "z": null,
+          "stations_m": [
+            15,
+            24
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 12,
+            "cell": "C4"
+          }
+        ]
+      },
+      {
+        "id": "lb_r05",
+        "beam": "low_beam",
+        "label": "D.50lx在横向距离15m-24m最大纵向宽度",
+        "unit": "m",
+        "source": "B5:C5",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 50,
+          "z": null,
+          "stations_m": [
+            15,
+            24
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 7,
+            "cell": "C5"
+          }
+        ]
+      },
+      {
+        "id": "lb_r06",
+        "beam": "low_beam",
+        "label": "E.5lx在横向距离5m最大纵向宽度",
+        "unit": "m",
+        "source": "B6:C6",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            5
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 7,
+            "cell": "C6"
+          }
+        ]
+      },
+      {
+        "id": "lb_r07",
+        "beam": "low_beam",
+        "label": "F.5lx在横向距离15m-24m最大纵向宽度",
+        "unit": "m",
+        "source": "B7:C7",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            15,
+            24
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 21,
+            "cell": "C7"
+          }
+        ]
+      },
+      {
+        "id": "lb_r08",
+        "beam": "low_beam",
+        "label": "G.5lx在横向距离25m-35m最大纵向宽度",
+        "unit": "m",
+        "source": "B8:C8",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            25,
+            35
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 22,
+            "cell": "C8"
+          }
+        ]
+      },
+      {
+        "id": "lb_r09",
+        "beam": "low_beam",
+        "label": "H.5lx在横向距离50m最大纵向宽度",
+        "unit": "m",
+        "source": "B9:C9",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            50
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 15,
+            "cell": "C9"
+          }
+        ]
+      },
+      {
+        "id": "hb_r10",
+        "beam": "high_beam",
+        "label": "A.5lx最远距离",
+        "unit": "m",
+        "source": "B10:C10",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 5,
+          "z": null
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 166,
+            "cell": "C10"
+          }
+        ]
+      },
+      {
+        "id": "hb_r11",
+        "beam": "high_beam",
+        "label": "B.5lx在横向距离100m处的纵向宽度",
+        "unit": "m",
+        "source": "B11:C11",
+        "operation": "workbook_width",
+        "parameters": {
+          "lux": 5,
+          "z": null,
+          "stations_m": [
+            100
+          ]
+        },
+        "targets": [
+          {
+            "tier": "limit",
+            "op": ">=",
+            "limit": 16,
+            "cell": "C11"
+          }
+        ]
+      }
+    ]
+  }
+}

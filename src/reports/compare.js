@@ -17,7 +17,7 @@ globalThis.CNCAPComparison = (() => {
     'low_beam.intersection_width', 'low_beam.curve_width',
     ...[1, 2, 3, 4, 5].map(i => 'high_beam.point' + i)
   ]);
-  const sourceNames = {measured: '实测', ies: 'IES 工程估算', mixed: 'IES 与实测', default: '模板默认 0 分', evidence: '审核录入', band: '规程档位'};
+  const sourceNames = {measured: '实测', ies: 'IES 工程估算', ies_estimate: '仅工程估算，规程待补实测', mixed: 'IES 与实测', default: '模板默认 0 分', evidence: '审核录入', band: '规程档位'};
   const itemSource = item => item.value_source === 'evidence' && item.score == null ? '人工待评' : sourceNames[item.value_source];
   const projections = {radial: '径向', vertical: '垂直', horizontal: '水平'};
   const dash = '—';
@@ -136,7 +136,7 @@ globalThis.CNCAPComparison = (() => {
   function viewSections(outcomes, filter = 'all') {
     const sections = new Map();
     for (const row of joinedRows(outcomes)) {
-      const pending = editions.some(year => row[year] && row[year].score == null);
+      const pending = editions.some(year => row[year] && (row[year].score == null || row[year].status === 'estimated'));
       const matches = filter === 'all' || filter === row.group || (filter === 'pending' && pending && row.group !== 'summary');
       if (!matches) continue;
       const name = groupNames[row.group] + (row.edition ? ' · ' + row.edition : '');

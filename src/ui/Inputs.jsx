@@ -1,5 +1,6 @@
 import React, {useRef, useState} from 'react';
 import GeometryDialog from './GeometryDialog.jsx';
+import {OemControls, OemLampPresets, OemMeasurements} from './Oem.jsx';
 
 const tabs = [['lamps', '灯具配光'], ['measurements', '实测值'], ['evidence', '加扣分']];
 const projections = [['radial', '径向 I/r²'], ['vertical', '垂直接收面'], ['horizontal', '水平接收面']];
@@ -64,7 +65,7 @@ function OpticsOptions({project, onChange}) {
   return <details id="optics-options" hidden={project.year === '2024'}>
     <summary>路照计算设置</summary>
     <div className="form-grid" id="optics-form">{optionFields.map(([key, label]) => {
-      if (key === 'projection_1_5m' && !project.hasAdb) return null;
+      if (key === 'projection_1_5m' && (!project.hasAdb || project.year === 'oem')) return null;
       const isProjection = key.startsWith('projection');
       return <label key={key}>{label}{isProjection
         ? <select id={'opt-' + key} value={options[key]} onChange={event => {
@@ -82,7 +83,10 @@ function OpticsOptions({project, onChange}) {
 function Measurements({project, onChange}) {
   const P = globalThis.CNCAPProject;
   return <>
-    <p id="measurement-note" className="field-note">输入已确认的实测距离或宽度，单位为米。已分配 IES 时，路口和弯道宽度可用实测值覆盖。</p>
+    <p id="measurement-note" className="field-note">输入已确认的实测距离或宽度，单位为米。已分配 IES 时，路口和弯道宽度可用实测值覆盖。
+      {project.year === '2027' && project.hasAdb &&
+        'ADB 请按工况补录分项实测距离，留空的分项继续使用该工况的 IES。系统按六个工况的平均值评分。'}
+    </p>
     <div id="measurement-fields">{P.active(project).map(beam => <details key={beam} open={beam === 'low_beam'}>
       <summary>{P.beamName(beam)}</summary>
       {Object.entries(P.metricFields(project.year, beam)).map(([key, label]) =>
@@ -178,7 +182,10 @@ function Evidence({project, onChange}) {
 
 export default function Inputs({project, onChange, notify}) {
   const P = globalThis.CNCAPProject;
-  const [tab, setTab] = useState('lamps');
+  const isOem = project.year === 'oem';
+  const inputTabs = isOem ? [['lamps', '灯具配光'], ['conditions', '测量条件'], ['measurements', '实测值']] : tabs;
+  const [selectedTab, setTab] = useState('lamps');
+  const tab = inputTabs.some(([key]) => key === selectedTab) ? selectedTab : 'lamps';
   const [geometryBeam, setGeometryBeam] = useState(null);
   const [dragging, setDragging] = useState(false);
   const iesPicker = useRef(null);
@@ -203,13 +210,13 @@ export default function Inputs({project, onChange, notify}) {
     const notices = ['已载入 ' + added.length + ' 份 IES。请核对灯位和安装坐标。'];
     const names = Array.from(project.assets.keys(), file => P.basename(file).toLowerCase());
     if (new Set(names).size < names.length) notices.push('存在同名 IES，请按完整路径分别选择左右灯。');
-    if (added.some(file => /line[1-6]/i.test(file))) notices.push('请按采集记录核对 ADB 工况对应的配光。');
+    if (!isOem && added.some(file => /line[1-6]/i.test(file))) notices.push('请按采集记录核对 ADB 工况对应的配光。');
     notify(notices.join(' '));
   }
 
   return <aside className="card inputs" aria-labelledby="inputs-heading">
-    <div className="card-head"><h2 id="inputs-heading">评价输入</h2><small id="input-edition">{project.year} 版输入</small></div>
-    <div className="input-tabs" role="group" aria-label="输入类别">{tabs.map(([key, label]) =>
+    <div className="card-head"><h2 id="inputs-heading">评价输入</h2><small id="input-edition">{isOem ? '企业标准' : project.year + ' 版输入'}</small></div>
+    <div className="input-tabs" role="group" aria-label="输入类别">{inputTabs.map(([key, label]) =>
       <button key={key} data-tab={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
     <section id="lamp-panel" hidden={tab !== 'lamps'}>
       <div className={'import-box' + (dragging ? ' drag' : '')} id="drop-zone"
@@ -225,16 +232,20 @@ export default function Inputs({project, onChange, notify}) {
       <div id="file-status" className="muted small">{project.assets.size
         ? '已载入 ' + project.assets.size + ' 份 IES。可在下方调整灯位分配。'
         : '距离单位为米，横向坐标左负右正。'}</div>
-      <div id="lamp-groups">{P.active(project).map(beam => <LampGroup key={beam} project={project}
+      {isOem && <OemLampPresets key={project.oem.brand} project={project} onChange={onChange} />}
+      <div id="lamp-groups">{(isOem ? ['low_beam', 'high_beam'] : P.active(project)).map(beam => <LampGroup key={beam} project={project}
         beam={beam} references={references} pickFile={pickFile} editGeometry={setGeometryBeam} onChange={onChange} />)}</div>
       <OpticsOptions project={project} onChange={onChange} />
     </section>
     <section id="measurement-panel" hidden={tab !== 'measurements'}>
-      <Measurements project={project} onChange={onChange} />
+      {isOem ? <OemMeasurements key={project.oem.brand} project={project} onChange={onChange} /> :
+        <Measurements project={project} onChange={onChange} />}
     </section>
-    <section id="evidence-panel" hidden={tab !== 'evidence'}>
+    {isOem ? <section id="oem-conditions" hidden={tab !== 'conditions'}>
+      <OemControls key={project.oem.brand} project={project} onChange={onChange} />
+    </section> : <section id="evidence-panel" hidden={tab !== 'evidence'}>
       <Evidence key={project.year} project={project} onChange={onChange} />
-    </section>
+    </section>}
     {geometryBeam && <GeometryDialog project={project} beam={geometryBeam} onClose={() => setGeometryBeam(null)}
       onApply={() => {
         setGeometryBeam(null);

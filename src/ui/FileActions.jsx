@@ -1,6 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
 
 function filePrefix(project, edition = project.year) {
+  if (edition === 'oem') return [project.project.trim(),globalThis.OEMLighting.brands[project.oem.brand].sheet]
+    .filter(Boolean).join('-').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+  if (edition === 'iasi2026') edition = 'C-IASI-2026';
+  if (edition === 'C-IASI-2026' && !project.project.trim()) return edition;
   return (project.project.trim() || 'C-NCAP').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') + '-' + edition;
 }
 function download(name, blob) {
@@ -23,7 +27,7 @@ export function ProjectActions({project, openProject, notify}) {
     try {
       const name = filePrefix(project);
       download(name + '-项目.json', json(await globalThis.CNCAPProject.portable(project)));
-      notify('项目已导出，包含两个版本的输入和已导入的 IES。');
+      notify('项目已导出，包含各评价版本的输入和已导入的 IES。');
     } catch (error) {
       notify('项目保存失败：' + error.message, true);
     }

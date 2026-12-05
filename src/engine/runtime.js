@@ -29,7 +29,8 @@ globalThis.runCNCAPBatch = async function(jobs, sources) {
       continue;
     }
     try {
-      const engine = year === '2024' ? globalThis.CNCAP2024 : globalThis.CNCAP2027;
+      const engine = {2024: globalThis.CNCAP2024, 2027: globalThis.CNCAP2027, iasi2026: globalThis.CIASI2026, oem: globalThis.OEMLighting}[year];
+      if (!engine) throw Error('未知的评价版本 ' + year);
       const report = engine.calculate(config, ref => parsed.get(references.get(ref)));
       for (const group of Object.values(report.inputs)) {
         for (const lamp of Object.values(group)) {

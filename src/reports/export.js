@@ -8,7 +8,7 @@ globalThis.CNCAPExport = (() => {
   const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const encoder = new TextEncoder();
   const groups = {low_beam: "基础近光", high_beam: "远光", adb: "自适应远光", bonus: "加分项", penalty: "扣分项"};
-  const sources = {ies: "IES 工程估算", measured: "录入实测值", mixed: "IES 与实测值", default: "模板默认 0 分", evidence: "录入审核结果", band: "规程档位"};
+  const sources = {ies: "IES 工程估算", ies_estimate: "有效范围未达阈值按 0 m 估算", measured: "录入实测值", mixed: "IES 与实测值", default: "模板默认 0 分", evidence: "录入审核结果", band: "规程档位"};
 
   // Store ZIP entries without compression. Workbook XML uses UTF-8 and all
   // internal file names are ASCII. Workbook sizes here fit standard ZIP32.
@@ -127,21 +127,35 @@ globalThis.CNCAPExport = (() => {
     ];
     for (const [label, score, regulation] of summary) {
       let state = score == null ? "待补数据" : "已评";
+      if (score != null && regulation == null) state = "仅工程估算";
       if (label === "已评项小计" && report.missing.length) state = "尚有 " + report.missing.length + " 项未评";
+      if (label === "已评项小计" && report.regulation_unassessed_count > report.unassessed_count)
+        state = "含工程估算，规程仍有 " + report.regulation_unassessed_count + " 项未评";
       rows.push(["汇总", label, null, score, regulation, null, null, state]);
     }
     for (const item of report.items) {
       const source = item.value_source === "evidence" && item.score == null ? "人工待评" : sources[item.value_source] || item.value_source;
       const note = item.reason || item.missing_scenarios?.join("、") || (item.score == null ? "缺少有效测量值或审核数据" : "");
       rows.push([groups[item.group], item.label, item.value_m, item.score, item.regulation_score, item.min_score ?? 0,
-        item.max_score, item.score == null ? "未评定" : "已评", item.clause, item.mean_m, item.sd_m, item.upper_m, source, note]);
+        item.max_score, item.status === "estimated" ? "仅工程估算" : item.score == null ? "未评定" : "已评", item.clause, item.mean_m, item.sd_m, item.upper_m, source, note]);
     }
     return rows;
   }
   function* inputRows(r) {
     yield ["输入字段", "值"];
     yield ["评价依据", r.basis];
+    if (r.edition === "oem") {
+      yield ["源工作簿 SHA256", r.source_sha256];
+      yield* fields(r.input_config, "项目");
+      yield* fields(r.inputs, "IES");
+      return;
+    }
     if (r.source_pdf_sha256) yield ["规程 PDF SHA256", r.source_pdf_sha256];
+    if (r.edition === "iasi2026") {
+      yield ["评分资料", r.source];
+      yield* fields(r.input_config, "项目");
+      return;
+    }
     yield ["路照接收面", r.projection];
     if (r.projection_1_5m) yield ["ADB 高层接收面", r.projection_1_5m];
     yield ["PPT 得分精度", r.score_precision.score];
@@ -153,10 +167,50 @@ globalThis.CNCAPExport = (() => {
     yield ["测量字段", "值"];
     yield* fields(r.measurement_details);
     for (const item of r.items) {
-      for (const key of ["scenario_values_m", "evidence", "evidence_bands"]) if (item[key]) yield* fields(item[key], item.id + "." + key);
+      for (const key of ["scenario_values_m", "scenario_estimates_m", "evidence", "evidence_bands"]) if (item[key]) yield* fields(item[key], item.id + "." + key);
     }
   }
   function reportSheets(report) {
+    if (report.edition === "oem") {
+      const states = {pass:"达标", graded:"已定级", must_only:"达必达目标", fail:"未达标",
+        measured_only:"仅记录", not_evaluated:"待测量", needs_condition:"待补条件"};
+      const tiers = {must:"必达", recommend:"推荐", common:"各级共用", limit:"目标", requirement:"要求"};
+      const gradeName = n => report.brand === 'baic' ? 'L' + n : n + '级';
+      const rows = [["评价依据",report.basis],["项目名称",report.project],
+        ["灯光","指标","测量值","单位","判定","达到等级","目标类别","比较符","限值","裕量","符合目标","来源单元格","取值来源","说明"]];
+      for (const item of report.items) {
+        for (const a of item.assessments.length ? item.assessments : [null]) {
+          const grade = a?.tier.startsWith('grade_');
+          rows.push([groups[item.group],item.label,item.value,item.unit,states[item.status],
+            item.grade == null ? null : gradeName(item.grade),grade ? gradeName(a.tier.slice(6)) : tiers[a?.tier] ?? a?.tier,
+            a?.op, a?.limit,a?.margin,a?.passed == null ? null : a.passed ? "是" : "否",
+            a ? report.sheet + '!' + a.cell : item.clause,item.value_source,item.reason]);
+        }
+      }
+      return [
+        ["企标判定",worksheet(rows,[12,52,14,24,16,14,16,10,14,14,14,32,18,65],{headers:[3],freeze:3})],
+        ["输入及依据",worksheet(inputRows(report),[70,92])]
+      ];
+    }
+    if (report.edition === "iasi2026") {
+      const names = {low_beam: "近光能见度", high_beam: "远光能见度", glare: "近光眩光", advanced: "高级前照灯"};
+      const rows = [
+        ["评价依据", report.basis], ["项目名称", report.project],
+        ["组别", "评价项目", "测试值", "单位", "得分", "分值下限", "分值上限", "依据", "说明"],
+        ["汇总", "整车前照灯总分", null, null, report.total, null, 17, "P33", report.aggregation_issue ||
+          (report.total == null ? "待补试验数据" : "")],
+        ["汇总", "已评项合计", null, null, report.known_subtotal]
+      ];
+      for (const [key, value] of Object.entries(report.base_subtotals))
+        rows.push(["汇总", names[key], null, null, value]);
+      for (const row of report.items)
+        rows.push([names[row.group], row.label, row.value, row.unit, row.score, row.min_score ?? 0,
+          row.max_score, row.clause, row.reason]);
+      return [
+        ["评分", worksheet(rows, [18, 40, 18, 12, 16, 14, 14, 26, 72], {headers: [3], freeze: 3})],
+        ["输入及依据", worksheet(inputRows(report), [70, 95])]
+      ];
+    }
     return [
       ["评分", worksheet(scoreRows(report), [18, 41, 17, 19, 21, 13, 13, 20, 27, 15, 17, 17, 23, 78],
         {headers: [3], freeze: 3, formats: {2: 2, 3: 2, 4: 3, 5: 3, 6: 3}})],

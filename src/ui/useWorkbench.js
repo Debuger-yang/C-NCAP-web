@@ -38,7 +38,7 @@ export function useWorkbench() {
     setNotice(null);
     setBusy(true);
     try {
-      const result = await session.run(nextProject, compare ? editions : [nextProject.year]);
+      const result = await session.run(nextProject, compare && editions.includes(nextProject.year) ? editions : [nextProject.year]);
       if (result && revision.current === request) {
         setOutcomes(result);
         return result;
@@ -54,6 +54,7 @@ export function useWorkbench() {
   function selectRules(year, hasAdb) {
     const next = {...project, year};
     Project.setMode(next, hasAdb);
+    if (!editions.includes(year)) setComparing(false);
     setProject(next);
     calculate(next);
   }
@@ -75,8 +76,11 @@ export function useWorkbench() {
       const next = Project.open(JSON.parse(text.replace(/^\uFEFF/, '')), project.year, project.assets);
       setProject(next);
       setProjectKey(key => key + 1);
+      if (!editions.includes(next.year)) setComparing(false);
       const result = await calculate(next);
-      if (result?.[next.year]?.report) notify('已载入项目 ' + (next.project || file.name) + '，按 C-NCAP ' + next.year + ' 评算。');
+      if (result?.[next.year]?.report) notify('已载入项目 ' + (next.project || file.name) + '，按 ' +
+        (next.year === 'oem' ? globalThis.OEMLighting.brands[next.oem.brand].sheet :
+          next.year === 'iasi2026' ? 'C-IASI 2026' : 'C-NCAP ' + next.year) + ' 评算。');
     } catch (error) {
       if (revision.current === request) notify('项目导入失败：' + error.message, true);
     }

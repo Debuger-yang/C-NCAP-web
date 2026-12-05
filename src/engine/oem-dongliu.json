@@ -1,0 +1,1051 @@
+{
+  "dongfeng_road": {
+    "sheet": "东风路照",
+    "items": [
+      {
+        "id": "lb_wmax",
+        "beam": "low_beam",
+        "label": "Wmax(m)",
+        "unit": "m",
+        "source": "B2:B6；测点定义参照东风三立附图（N3）",
+        "operation": "max_width",
+        "parameters": {
+          "lux": 3,
+          "z": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 24.0,
+            "cell": "B4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 22.0,
+            "cell": "B5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 20.0,
+            "cell": "B6"
+          }
+        ]
+      },
+      {
+        "id": "lb_w10",
+        "beam": "low_beam",
+        "label": "W10(m)",
+        "unit": "m",
+        "source": "C2:C6；测点定义参照东风三立附图（N3）",
+        "operation": "width",
+        "parameters": {
+          "lux": 5,
+          "z": 0,
+          "y": 10,
+          "side": "total"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "C4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "C5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "C6"
+          }
+        ]
+      },
+      {
+        "id": "lb_w20",
+        "beam": "low_beam",
+        "label": "W20(m)",
+        "unit": "m",
+        "source": "D2:D6；测点定义参照东风三立附图（N3）",
+        "operation": "width",
+        "parameters": {
+          "lux": 5,
+          "z": 0,
+          "y": 20,
+          "side": "total"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 20.0,
+            "cell": "D4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 18.0,
+            "cell": "D5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 15.0,
+            "cell": "D6"
+          }
+        ]
+      },
+      {
+        "id": "lb_w40",
+        "beam": "low_beam",
+        "label": "W40(m)",
+        "unit": "m",
+        "source": "E2:E6；测点定义参照东风三立附图（N3）",
+        "operation": "width",
+        "parameters": {
+          "lux": 5,
+          "z": 0,
+          "y": 40,
+          "side": "right"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "E4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "E5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "E6"
+          }
+        ]
+      },
+      {
+        "id": "lb_e10",
+        "beam": "low_beam",
+        "label": "E10(Lx)",
+        "unit": "lx",
+        "source": "F2:F6；测点定义参照东风三立附图（N3）",
+        "operation": "point",
+        "parameters": {
+          "z": 0,
+          "y": 10,
+          "x": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 160.0,
+            "cell": "F4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 150.0,
+            "cell": "F5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 120.0,
+            "cell": "F6"
+          }
+        ]
+      },
+      {
+        "id": "lb_e20",
+        "beam": "low_beam",
+        "label": "E20(Lx)",
+        "unit": "lx",
+        "source": "G2:G6；测点定义参照东风三立附图（N3）",
+        "operation": "point",
+        "parameters": {
+          "z": 0,
+          "y": 20,
+          "x": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 110.0,
+            "cell": "G4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 100.0,
+            "cell": "G5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 60.0,
+            "cell": "G6"
+          }
+        ]
+      },
+      {
+        "id": "lb_e65",
+        "beam": "low_beam",
+        "label": "E65(Lx)",
+        "unit": "lx",
+        "source": "H2:H6；测点定义参照东风三立附图（N3）",
+        "operation": "point",
+        "parameters": {
+          "z": 0,
+          "y": 65,
+          "x": 1.5
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "H4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 7.0,
+            "cell": "H5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 5.0,
+            "cell": "H6"
+          }
+        ]
+      },
+      {
+        "id": "lb_l1",
+        "beam": "low_beam",
+        "label": "L1(m)",
+        "unit": "m",
+        "source": "I2:I6；测点定义参照东风三立附图（N3）",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 5,
+          "z": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 90.0,
+            "cell": "I4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 80.0,
+            "cell": "I5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 70.0,
+            "cell": "I6"
+          }
+        ]
+      },
+      {
+        "id": "lb_lmax",
+        "beam": "low_beam",
+        "label": "Lmax(m)",
+        "unit": "m",
+        "source": "J2:J6；测点定义参照东风三立附图（N3）",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 3,
+          "z": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 110.0,
+            "cell": "J4"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 100.0,
+            "cell": "J5"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 90.0,
+            "cell": "J6"
+          }
+        ]
+      },
+      {
+        "id": "lb_alpha",
+        "beam": "low_beam",
+        "label": "α 角",
+        "unit": "°",
+        "source": "K2:K6",
+        "operation": "manual",
+        "parameters": {
+          "reason": "表内未给出 α 的几何定义，请录入该角度的测量值。"
+        },
+        "targets": [
+          {
+            "tier": "requirement",
+            "op": ">=",
+            "limit": 45,
+            "cell": "K4"
+          }
+        ]
+      },
+      {
+        "id": "lb_dark_zone",
+        "beam": "low_beam",
+        "label": "车前黑区长度（按附录 A 视野校核）",
+        "unit": "m",
+        "source": "L2:L6",
+        "operation": "manual",
+        "parameters": {
+          "reason": "请录入车前黑区长度；判定需附录 A 的车辆视野校核要求。"
+        },
+        "targets": []
+      },
+      {
+        "id": "hb_wmax",
+        "beam": "high_beam",
+        "label": "Wmax(m)",
+        "unit": "m",
+        "source": "B9:B13；测点定义参照东风三立附图（N3）",
+        "operation": "max_width",
+        "parameters": {
+          "lux": 3,
+          "z": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 24.0,
+            "cell": "B11"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 22.0,
+            "cell": "B12"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 20.0,
+            "cell": "B13"
+          }
+        ]
+      },
+      {
+        "id": "hb_w20",
+        "beam": "high_beam",
+        "label": "W20(m)",
+        "unit": "m",
+        "source": "C9:C13；测点定义参照东风三立附图（N3）",
+        "operation": "width",
+        "parameters": {
+          "lux": 5,
+          "z": 0,
+          "y": 20,
+          "side": "total"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 20.0,
+            "cell": "C11"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 18.0,
+            "cell": "C12"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "C13"
+          }
+        ]
+      },
+      {
+        "id": "hb_e10",
+        "beam": "high_beam",
+        "label": "E10(Lx)",
+        "unit": "lx",
+        "source": "D9:D13；测点定义参照东风三立附图（N3）",
+        "operation": "point",
+        "parameters": {
+          "z": 0,
+          "y": 10,
+          "x": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 180.0,
+            "cell": "D11"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 160.0,
+            "cell": "D12"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 130.0,
+            "cell": "D13"
+          }
+        ]
+      },
+      {
+        "id": "hb_e20",
+        "beam": "high_beam",
+        "label": "E20(Lx)",
+        "unit": "lx",
+        "source": "E9:E13；测点定义参照东风三立附图（N3）",
+        "operation": "point",
+        "parameters": {
+          "z": 0,
+          "y": 20,
+          "x": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 130.0,
+            "cell": "E11"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 110.0,
+            "cell": "E12"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 70.0,
+            "cell": "E13"
+          }
+        ]
+      },
+      {
+        "id": "hb_l2",
+        "beam": "high_beam",
+        "label": "L2(m)",
+        "unit": "m",
+        "source": "F9:F13；测点定义参照东风三立附图（N3）",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 5,
+          "z": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 150.0,
+            "cell": "F11"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 135.0,
+            "cell": "F12"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 120.0,
+            "cell": "F13"
+          }
+        ]
+      },
+      {
+        "id": "hb_lmax",
+        "beam": "high_beam",
+        "label": "Lmax(m)",
+        "unit": "m",
+        "source": "G9:G13；测点定义参照东风三立附图（N3）",
+        "operation": "max_distance",
+        "parameters": {
+          "lux": 3,
+          "z": 0
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 165.0,
+            "cell": "G11"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 155.0,
+            "cell": "G12"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 140.0,
+            "cell": "G13"
+          }
+        ]
+      }
+    ]
+  },
+  "liuqi": {
+    "sheet": "柳汽路照",
+    "grade_order": "higher_is_better",
+    "items": [
+      {
+        "id": "lb_w5",
+        "beam": "low_beam",
+        "label": "W5@5lx",
+        "unit": "m",
+        "source": "C2:C8",
+        "operation": "width",
+        "parameters": {
+          "z": null,
+          "y": 5,
+          "lux": 5,
+          "side": "w5_side"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 4.0,
+            "cell": "C3"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "C4"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "C5"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "C6"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "C7"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "C8"
+          }
+        ]
+      },
+      {
+        "id": "lb_w20",
+        "beam": "low_beam",
+        "label": "W20@5lx",
+        "unit": "m",
+        "source": "D2:D8",
+        "operation": "width",
+        "parameters": {
+          "z": null,
+          "y": 20,
+          "lux": 5,
+          "side": "w20_side"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "D3"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "D4"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 15.0,
+            "cell": "D5"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 18.0,
+            "cell": "D6"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 22.0,
+            "cell": "D7"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 25.0,
+            "cell": "D8"
+          }
+        ]
+      },
+      {
+        "id": "lb_w40",
+        "beam": "low_beam",
+        "label": "W40@5lx",
+        "unit": "m",
+        "source": "E2:E8",
+        "operation": "width",
+        "parameters": {
+          "z": null,
+          "y": 40,
+          "lux": 5,
+          "side": "w40_side"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 4.0,
+            "cell": "E3"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "E4"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "E5"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "E6"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "E7"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "E8"
+          }
+        ]
+      },
+      {
+        "id": "lb_w60",
+        "beam": "low_beam",
+        "label": "W60@5lx",
+        "unit": "m",
+        "source": "F2:F8",
+        "operation": "width",
+        "parameters": {
+          "z": null,
+          "y": 60,
+          "lux": 5,
+          "side": "w60_side"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 4.0,
+            "cell": "F3"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "F4"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "F5"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "F6"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "F7"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "F8"
+          }
+        ]
+      },
+      {
+        "id": "lb_e10",
+        "beam": "low_beam",
+        "label": "E10",
+        "unit": "lx",
+        "source": "G2:G8",
+        "operation": "point",
+        "parameters": {
+          "z": null,
+          "x": 0,
+          "y": 10
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 70.0,
+            "cell": "G3"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 90.0,
+            "cell": "G4"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 110.0,
+            "cell": "G5"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 130.0,
+            "cell": "G6"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 150.0,
+            "cell": "G7"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 180.0,
+            "cell": "G8"
+          }
+        ]
+      },
+      {
+        "id": "lb_e65r1_5",
+        "beam": "low_beam",
+        "label": "E65R1.5",
+        "unit": "lx",
+        "source": "H2:H8",
+        "operation": "point",
+        "parameters": {
+          "z": null,
+          "x": 1.5,
+          "y": 65
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "H3"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "H4"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "H5"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "H6"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "H7"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 16.0,
+            "cell": "H8"
+          }
+        ]
+      },
+      {
+        "id": "hb_w10",
+        "beam": "high_beam",
+        "label": "W10@5lx",
+        "unit": "m",
+        "source": "C11:C17",
+        "operation": "width",
+        "parameters": {
+          "z": null,
+          "y": 10,
+          "lux": 5,
+          "side": "w10_side"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "C12"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "C13"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "C14"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "C15"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 13.0,
+            "cell": "C16"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "C17"
+          }
+        ]
+      },
+      {
+        "id": "hb_e10",
+        "beam": "high_beam",
+        "label": "E10(Lx)",
+        "unit": "lx",
+        "source": "D11:D17",
+        "operation": "point",
+        "parameters": {
+          "z": null,
+          "x": 0,
+          "y": 10
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 70.0,
+            "cell": "D12"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 90.0,
+            "cell": "D13"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 110.0,
+            "cell": "D14"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 130.0,
+            "cell": "D15"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 150.0,
+            "cell": "D16"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 180.0,
+            "cell": "D17"
+          }
+        ]
+      },
+      {
+        "id": "hb_w100",
+        "beam": "high_beam",
+        "label": "W100@5lx",
+        "unit": "m",
+        "source": "E11:E17",
+        "operation": "width",
+        "parameters": {
+          "z": null,
+          "y": 100,
+          "lux": 5,
+          "side": "w100_side"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 4.0,
+            "cell": "E12"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 6.0,
+            "cell": "E13"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 8.0,
+            "cell": "E14"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 10.0,
+            "cell": "E15"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 12.0,
+            "cell": "E16"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 14.0,
+            "cell": "E17"
+          }
+        ]
+      },
+      {
+        "id": "hb_l",
+        "beam": "high_beam",
+        "label": "L@5lx",
+        "unit": "m",
+        "source": "F11:F17",
+        "operation": "manual",
+        "parameters": {
+          "reason": "L@5lx 未注明按哪条测线或全区域最远距离取值，请按柳汽定义录入。"
+        },
+        "targets": [
+          {
+            "tier": "grade_1",
+            "op": ">=",
+            "limit": 90.0,
+            "cell": "F12"
+          },
+          {
+            "tier": "grade_2",
+            "op": ">=",
+            "limit": 110.0,
+            "cell": "F13"
+          },
+          {
+            "tier": "grade_3",
+            "op": ">=",
+            "limit": 130.0,
+            "cell": "F14"
+          },
+          {
+            "tier": "grade_4",
+            "op": ">=",
+            "limit": 150.0,
+            "cell": "F15"
+          },
+          {
+            "tier": "grade_5",
+            "op": ">=",
+            "limit": 170.0,
+            "cell": "F16"
+          },
+          {
+            "tier": "grade_6",
+            "op": ">=",
+            "limit": 200.0,
+            "cell": "F17"
+          }
+        ]
+      }
+    ]
+  }
+}
