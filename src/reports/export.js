@@ -141,9 +141,12 @@ globalThis.CNCAPExport = (() => {
     }
     return rows;
   }
+  const lampCoordinates = "x_m 向右（−Y），y_m 向前（X），z_m 向上（Z），单位 m。括号中为网页安装坐标。yaw_deg 右偏为正，pitch_deg 上仰为正。";
+
   function* inputRows(r) {
     yield ["输入字段", "值"];
     yield ["评价依据", r.basis];
+    yield ["原始灯位坐标", lampCoordinates];
     if (r.edition === "oem") {
       yield ["源工作簿 SHA256", r.source_sha256];
       yield* fields(r.input_config, "项目");
@@ -153,7 +156,10 @@ globalThis.CNCAPExport = (() => {
     if (r.source_pdf_sha256) yield ["规程 PDF SHA256", r.source_pdf_sha256];
     if (r.edition === "iasi2026") {
       yield ["评分资料", r.source];
+      yield ["评算方式", r.assessment];
+      if (r.simulation_basis) yield ["道路仿真依据", r.simulation_basis];
       yield* fields(r.input_config, "项目");
+      yield* fields(r.inputs, "IES");
       return;
     }
     yield ["路照接收面", r.projection];
@@ -194,10 +200,11 @@ globalThis.CNCAPExport = (() => {
     }
     if (report.edition === "iasi2026") {
       const names = {low_beam: "近光能见度", high_beam: "远光能见度", glare: "近光眩光", advanced: "高级前照灯"};
+      const valueSources = {ies_estimate: "IES 道路仿真", samples: "录入照度记录", evidence: "车辆功能记录", measured: "录入实测值"};
       const rows = [
-        ["评价依据", report.basis], ["项目名称", report.project],
-        ["组别", "评价项目", "测试值", "单位", "得分", "分值下限", "分值上限", "依据", "说明"],
-        ["汇总", "整车前照灯总分", null, null, report.total, null, 17, "P33", report.aggregation_issue ||
+        ["评价依据", report.basis], ["项目名称", report.project, report.assessment],
+        ["组别", "评价项目", "测试值", "单位", "得分", "分值下限", "分值上限", "依据", "说明", "取值来源"],
+        ["汇总", report.includes_estimates ? "整车前照灯估算总分" : "整车前照灯总分", null, null, report.total, null, 17, "P33", report.aggregation_issue ||
           (report.total == null ? "待补试验数据" : "")],
         ["汇总", "已评项合计", null, null, report.known_subtotal]
       ];
@@ -205,11 +212,14 @@ globalThis.CNCAPExport = (() => {
         rows.push(["汇总", names[key], null, null, value]);
       for (const row of report.items)
         rows.push([names[row.group], row.label, row.value, row.unit, row.score, row.min_score ?? 0,
-          row.max_score, row.clause, row.reason]);
-      return [
-        ["评分", worksheet(rows, [18, 40, 18, 12, 16, 14, 14, 26, 72], {headers: [3], freeze: 3})],
+          row.max_score, row.clause, row.reason, valueSources[row.value_source]]);
+      const sheets = [
+        ["评分", worksheet(rows, [18, 40, 18, 12, 16, 14, 14, 26, 72, 21], {headers: [3], freeze: 3})],
         ["输入及依据", worksheet(inputRows(report), [70, 95])]
       ];
+      if (Object.keys(report.measurement_details).length)
+        sheets.push(["道路仿真明细", worksheet(detailRows(report), [70, 85])]);
+      return sheets;
     }
     return [
       ["评分", worksheet(scoreRows(report), [18, 41, 17, 19, 21, 13, 13, 20, 27, 15, 17, 17, 23, 78],
@@ -254,5 +264,5 @@ globalThis.CNCAPExport = (() => {
         '<Override PartName="/xl/styles.xml" ContentType="' + contentType + 'styles+xml"/>' + overrides.join("") + '</Types>']);
     return zip(parts);
   }
-  return {xlsx, comparisonXlsx};
+  return {xlsx, comparisonXlsx, lampCoordinates};
 })();

@@ -48,7 +48,7 @@ function Workbench() {
       <div id="notice" role="status" aria-live="polite" className={notice?.error ? 'error' : undefined} hidden={!notice}>{notice?.text}</div>
       <div className="layout">
         {isIasi ? <>
-          <IasiInputs key={projectKey} project={project} onChange={inputChanged} />
+          <IasiInputs key={projectKey} project={project} onChange={inputChanged} notify={notify} />
           <IasiResults preview={preview} report={outcomes[project.year]?.report} exportMenu={exportMenu} />
         </> : <>
           <Inputs key={projectKey + (isOem ? '-oem' : '-cncap')} project={project} onChange={inputChanged} notify={notify} />

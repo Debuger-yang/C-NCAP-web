@@ -985,6 +985,19 @@ pre {
 .iasi-field {
   margin: 12px 0 16px
 }
+.iasi-trace {
+  margin-top: 4px;
+  white-space: normal;
+  font-size: 12px;
+  font-weight: 400
+}
+.iasi-trace summary {
+  color: var(--teal);
+  cursor: pointer
+}
+.iasi-trace p {
+  margin: 4px 0
+}
 .iasi-field-hint, .iasi-row-note {
   display: block;
   color: var(--muted);

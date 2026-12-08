@@ -39,6 +39,35 @@ test('a legacy C-NCAP portable project opens with an empty C-IASI sheet', async 
   assert.deepEqual(restored.iasi.measurements, {low_beam: {}, high_beam: {}, glare: {}});
 });
 
+test('C-IASI packs only complete beam pairs and restores geometry and composition', async () => {
+  const s = CNCAPProject.fresh();
+  s.year = 'iasi2026';
+  s.hasAdb = true;
+  s.iasi.high_beam_composition = 'high_only';
+  s.iasi.measurements.low_beam.straight_left = 28;
+  s.lamps.oncoming_50.left.ies = 'adb-left.ies';
+  s.lamps.low_beam.left.ies = 'lb-left.ies';
+  for (const side of CNCAPProject.sides) {
+    Object.assign(s.lamps.high_beam[side], {ies: 'hb-' + side + '.ies', z_m: .928, y_m: -.12, pitch_deg: -.5});
+  }
+  const config = CNCAPProject.config(s);
+  assert.deepEqual(CNCAPProject.lampReferences(s), ['hb-left.ies', 'hb-right.ies']);
+  assert.equal(config.photometry.high_beam_composition, 'high_only');
+  assert.equal(config.photometry.high_beam.left.y_m, -.12);
+  assert.equal(config.photometry.low_beam, undefined);
+  assert.equal(config.measurements.low_beam.straight_left, 28);
+  const imported = CNCAPProject.open(config, '2024', new Map());
+  assert.deepEqual(CNCAPProject.config(imported), config);
+  assert.throws(() => CNCAPProject.open({...config, photometry: {high_beam_composition: 'invalid'}}), /组合/);
+  const high = config.photometry.high_beam;
+  assert.throws(() => CNCAPProject.open({...config, photometry: {high_beam: {left: high.left}}}), /right/);
+  s.year = '2027';
+  const restored = CNCAPProject.open(await CNCAPProject.portable(s));
+  restored.year = 'iasi2026';
+  assert.deepEqual(CNCAPProject.config(restored), config);
+  assert.equal(restored.lamps.low_beam.left.ies, 'lb-left.ies');
+});
+
 test('turning off ADB omits inactive trials from scoring and preserves them in saved projects', async () => {
   const s = CNCAPProject.fresh();
   s.year = 'iasi2026';

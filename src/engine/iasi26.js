@@ -114,8 +114,8 @@ globalThis.CIASI2026 = (() => {
       score: response !== 'no_response' && response <= 1.5 ? maximum : 0, value_source: 'measured'};
   }
 
-  function calculate(config = {}) {
-    record(config, 'C-IASI 2026 项目', ['edition', 'project', 'measurements', 'evidence']);
+  function calculate(config = {}, getIES) {
+    record(config, 'C-IASI 2026 项目', ['edition', 'project', 'measurements', 'evidence', 'photometry']);
     if (config.edition !== undefined && config.edition !== 'iasi2026') throw new Error('需要 C-IASI 2026 项目');
     const groups = ['low_beam', 'high_beam', 'glare', 'advanced'];
     const measurements = record(config.measurements, 'C-IASI 测量值', groups.slice(0, 3));
@@ -125,11 +125,34 @@ globalThis.CIASI2026 = (() => {
     for (const group of groups.slice(0, 3)) {
       inputsByGroup[group] = record(measurements[group], group, fields.filter(f => f.group === group).map(f => f.key));
     }
+    const photometry = record(config.photometry, 'C-IASI 配光', ['low_beam', 'high_beam', 'high_beam_composition']);
+    const composition = photometry.high_beam_composition ?? 'combined';
+    if (!['combined', 'high_only'].includes(composition)) throw new Error('无法识别远光点亮组合');
+    const simulation = photometry.low_beam || photometry.high_beam
+      ? globalThis.CIASIRoad.simulate(photometry, getIES, {high_beam_composition: composition})
+      : null;
+    const details = {};
     const items = fields.map(field => {
       const {key, group, unit, label, min_score, max_score, clause} = field;
+      const id = group + '.' + key;
       const input = inputsByGroup[group][key];
-      const result = assess(field, input, evidence.has_adb);
-      return {id: group + '.' + key, key, group, label, unit, clause, min_score, max_score,
+      let result = assess(field, input, evidence.has_adb);
+      const scene = simulation?.[group]?.[key];
+      if (scene && result.score == null) {
+        const estimate = group === 'glare' && scene.samples
+          ? globalThis.CIASIGlare.fromRoadTrace(key, scene.samples)
+          : scene;
+        details[id] = estimate;
+        const value = group === 'glare' ? estimate.rho_percent : estimate.value_m;
+        if (value == null) {
+          result.reason = estimate.reason || '轨迹缺少有效照度，无法估算';
+        } else {
+          result = assess(field, value, evidence.has_adb);
+          if (input != null) result.reason = '手工记录尚未完整，本项采用 IES 仿真。';
+        }
+        result.value_source = 'ies_estimate';
+      }
+      return {id, key, group, label, unit, clause, min_score, max_score,
         value_m: null, value_source: null, reason: '', ...result, status: result.score == null ? 'not_evaluated' : 'scored'};
     });
     // Normalize only floating-point summation noise. The slides do not prescribe item rounding.
@@ -146,9 +169,13 @@ globalThis.CIASI2026 = (() => {
       missing.push('glare_aggregation_policy');
     }
     const subtotal = sum(items);
+    const includesEstimates = items.some(item => item.value_source === 'ies_estimate' && item.score != null);
     return {basis, source, source_pdf_sha256: sourceHash, edition: 'iasi2026',
-      project: config.project ?? '', assessment: '按道路试验数据计分',
-      input_config: config, inputs: {}, measurement_details: {}, items, max_score: 17,
+      project: config.project ?? '', includes_estimates: includesEstimates, assessment: simulation
+        ? 'IES 单次名义道路仿真，固定瞄准、无车身侧倾，已录入的有效道路实测优先'
+        : '按道路试验数据计分',
+      ...(simulation && {simulation_basis: '道路几何及连续 5 lx 取值参照 C-IASI 2023 HLT-C0 图 2、HLR-C0 §3.2。P4 按累计暴露距离与 2026 年 4 月材料第 30 页照度限值比较。'}),
+      input_config: config, inputs: simulation?.inputs ?? {}, measurement_details: details, items, max_score: 17,
       known_subtotal: subtotal, base_subtotals: subtotals, total: missing.length ? null : subtotal,
       missing, complete: !missing.length, aggregation_issue: aggregationIssue};
   }

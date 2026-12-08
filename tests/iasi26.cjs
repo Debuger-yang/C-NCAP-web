@@ -6,6 +6,48 @@ require('../src/engine/iasi26.js');
 const {calculate} = globalThis.CIASI2026;
 const row = (report, id) => report.items.find(item => item.id === id);
 const scenes = ['straight_right', 'straight_left', 'left_250', 'right_250', 'left_150', 'right_150'];
+
+test('a fixed vertical photometer on a curve uses each lamp incidence on its normal', () => {
+  require('../src/engine/optics.js');
+  const lamp = {grid: {candela: () => 1000}, x_m: 0, y_m: 0, z_m: 1};
+  const pair = CNCAPOptics.makePair(lamp, lamp);
+  const expected = 2 * 1000 / 100;
+  assert.equal(pair.lux(0, 10, 1, 'radial'), expected);
+  assert.equal(pair.lux(0, 10, 1, [0, 1, 0]), pair.lux(0, 10, 1, 'vertical'));
+  assert.equal(pair.lux(0, 10, 1, [0.8, 0.6, 0]), 0.6 * expected);
+  assert.equal(pair.lux(0, 10, 1, [0, -1, 0]), 0);
+});
+
+test('IES job scores optical fields, preserves manual overrides and exports their provenance', async () => {
+  require('../src/engine/optics.js');
+  require('../src/engine/iasi-road.js');
+  require('../src/engine/runtime.js');
+  require('../src/reports/export.js');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dark = fs.readFileSync(path.join(__dirname, 'fixtures/flat-type-a.ies'), 'utf8')
+    .replace('15000 15000 15000 15000', '0 0 0 0');
+  const lamp = {ies: 'dark.ies', x_m: -0.625, y_m: 0, z_m: 0.928};
+  const pair = {left: lamp, right: {...lamp, x_m: 0.625}};
+  const config = {
+    photometry: {low_beam: pair, high_beam: pair},
+    measurements: {high_beam: {right_150: 57.5}, glare: {straight: 25}},
+    evidence: {has_adb: false, leveling: false, auto_beam: false}
+  };
+  const sources = [{reference: lamp.ies, path: lamp.ies, file: new Blob([dark])}];
+  const report = await runCNCAP('iasi2026', config, sources);
+  assert.equal(report.complete, true);
+  assert.equal(row(report, 'high_beam.right_150').score, 0.4375);
+  assert.equal(row(report, 'high_beam.right_150').value_source, 'measured');
+  assert.equal(row(report, 'glare.straight').score, -0.9);
+  assert.equal(row(report, 'glare.left_150').value_source, 'ies_estimate');
+  assert.equal(row(report, 'glare.left_150').value, 0);
+  assert.equal(row(report, 'low_beam.straight_right').value_m, 0);
+  assert.equal(report.inputs.low_beam.left.file.path, lamp.ies);
+  assert.deepEqual(config.measurements.high_beam, {right_150: 57.5});
+  const workbook = new TextDecoder().decode(CNCAPExport.xlsx(report));
+  for (const label of ['道路仿真明细', 'IES 道路仿真', '录入实测值', 'dark.ies']) assert.ok(workbook.includes(label));
+});
 function example() {
   const byScene = readings => Object.fromEntries(scenes.map((key, i) => [key, readings[i]]));
   return {measurements: {

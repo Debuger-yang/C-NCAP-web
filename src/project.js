@@ -28,6 +28,16 @@ globalThis.CNCAPProject = (() => {
   const normalize = s => String(s).replace(/\\/g, '/').replace(/^(\.\/)+/, '');
   const basename = s => normalize(s).split('/').at(-1);
 
+  // LucidShape vehicle coordinates (front, left, up) at the UI boundary.
+  // Project files and the road engines use (right, front, up).
+  function vehicleMount({x_m, y_m, z_m}) {
+    return {front_m: y_m, side_m: x_m === 0 ? 0 : -x_m, height_m: z_m};
+  }
+
+  function roadMount({front_m, side_m, height_m}) {
+    return {x_m: side_m === 0 ? 0 : -side_m, y_m: front_m, z_m: height_m};
+  }
+
   function beamName(beam) {
     return groups[beam] || ('ADB ' + (beam.startsWith('oncoming') ? '对向' : '跟车') + ' ' + beam.split('_')[1] + ' m');
   }
@@ -101,12 +111,16 @@ globalThis.CNCAPProject = (() => {
   }
 
   function active(s) {
-    return s.hasAdb && s.year !== 'oem' ? beams : beams.slice(0, 2);
+    return s.hasAdb && ['2024', '2027'].includes(s.year) ? beams : beams.slice(0, 2);
+  }
+
+  function completeLampPair(pair) {
+    return sides.every(side => Boolean(pair[side].ies));
   }
 
   function lampReferences(project) {
-    if (project.year === 'iasi2026') return [];
-    return active(project).flatMap(beam =>
+    const assigned = active(project).filter(beam => project.year !== 'iasi2026' || completeLampPair(project.lamps[beam]));
+    return assigned.flatMap(beam =>
       sides.map(side => project.lamps[beam][side].ies).filter(Boolean));
   }
 
@@ -122,7 +136,13 @@ globalThis.CNCAPProject = (() => {
       return structuredClone({edition:'oem', brand, project:s.project, ...profiles[brand], photometry});
     }
     if (s.year === 'iasi2026') {
-      const input = structuredClone({edition: s.year, project: s.project, ...s.iasi});
+      const {measurements, evidence, high_beam_composition = 'combined'} = s.iasi;
+      const input = structuredClone({edition: s.year, project: s.project, measurements, evidence});
+      const pairs = active(s).filter(beam => completeLampPair(s.lamps[beam]));
+      if (pairs.length || high_beam_composition !== 'combined') {
+        input.photometry = {high_beam_composition};
+        for (const beam of pairs) input.photometry[beam] = structuredClone(s.lamps[beam]);
+      }
       if (input.evidence.has_adb === false) {
         for (const field of engine(s.year).fields)
           if (field.type === 'adb') delete input.evidence[field.key];
@@ -306,9 +326,16 @@ globalThis.CNCAPProject = (() => {
       s.year = raw.edition;
       s.project = raw.project ?? '';
       s.assets = new Map(assets);
-      objectFields(raw, 'C-IASI 项目', ['edition', 'project', 'measurements', 'evidence']);
+      objectFields(raw, 'C-IASI 项目', ['edition', 'project', 'measurements', 'evidence', 'photometry']);
       if (typeof s.project !== 'string') throw Error('project 需要项目名称');
       s.iasi = readIasi(s.iasi, raw.measurements, raw.evidence);
+      const photometry = optionalMap(raw, 'photometry', 'C-IASI 配光', [...active(s), 'high_beam_composition']);
+      readIasiComposition(s.iasi, photometry);
+      for (const beam of active(s)) {
+        if (!Object.hasOwn(photometry, beam)) continue;
+        const pair = objectFields(photometry[beam], beam, sides);
+        for (const side of sides) importLamp(s, s.year, beam, side, pair[side]);
+      }
       return s;
     }
     objectFields(raw, '配置', ['edition', 'project', 'has_adb', 'photometry', 'measurements', 'adjustments', 'evidence']);
@@ -376,7 +403,7 @@ globalThis.CNCAPProject = (() => {
     const settings = structuredClone(current);
     if (s.year !== 'oem' && !Object.keys(s.oem.profiles).length && s.oem.brand === 'changan') delete settings.oem;
     // Older C-NCAP project readers can still open projects with no C-IASI data.
-    if (s.year !== 'iasi2026' && !Object.keys(s.iasi.evidence).length &&
+    if (s.year !== 'iasi2026' && !s.iasi.high_beam_composition && !Object.keys(s.iasi.evidence).length &&
         Object.values(s.iasi.measurements).every(group => !Object.keys(group).length)) delete settings.iasi;
     const files = await Promise.all([...assets].map(([path, file]) => new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -411,8 +438,9 @@ globalThis.CNCAPProject = (() => {
       project: data.project
     });
     if (Object.hasOwn(data, 'iasi')) {
-      const iasi = objectFields(data.iasi, 'C-IASI 设置', ['measurements', 'evidence']);
+      const iasi = objectFields(data.iasi, 'C-IASI 设置', ['measurements', 'evidence', 'high_beam_composition']);
       s.iasi = readIasi(s.iasi, iasi.measurements, iasi.evidence, true);
+      readIasiComposition(s.iasi, iasi);
     }
     if (Object.hasOwn(data, 'oem')) {
       const oem = objectFields(data.oem, '企业评价', ['brand','profiles']);
@@ -460,6 +488,12 @@ globalThis.CNCAPProject = (() => {
       }
     return s;
   }
+  function readIasiComposition(settings, source) {
+    if (!Object.hasOwn(source, 'high_beam_composition')) return;
+    if (!['combined', 'high_only'].includes(source.high_beam_composition)) throw Error('无法识别远光点亮组合');
+    if (source.high_beam_composition === 'high_only') settings.high_beam_composition = 'high_only';
+  }
+
   function readIasi(defaults, measurements = {}, evidence = {}, portableProject = false) {
     const data = structuredClone({measurements: {...defaults.measurements,
       ...objectFields(measurements, 'C-IASI 测量值', Object.keys(defaults.measurements))}, evidence});
@@ -471,6 +505,8 @@ globalThis.CNCAPProject = (() => {
   }
   return {
     fresh,
+    vehicleMount,
+    roadMount,
     setMode,
     active,
     lampReferences,

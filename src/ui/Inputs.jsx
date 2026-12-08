@@ -34,6 +34,10 @@ function LampGroup({project, beam, references, pickFile, editGeometry, onChange}
   const pair = project.lamps[beam];
   const resolved = P.sides.map(side => resolvedLamp(project.assets, pair[side].ies, references));
   const assigned = resolved.filter(Boolean).length;
+  const sidePositions = P.sides.map(side => {
+    const {side_m} = P.vehicleMount(pair[side]);
+    return side_m > 0 ? '+' + side_m : String(side_m);
+  });
   const heights = pair.left.z_m === pair.right.z_m ? pair.left.z_m : pair.left.z_m + ' / ' + pair.right.z_m;
   return <details open={!P.scenes.includes(beam)}>
     <summary>{P.beamName(beam)}<small>{assigned} / 2</small></summary>
@@ -53,8 +57,10 @@ function LampGroup({project, beam, references, pickFile, editGeometry, onChange}
           onClick={() => pickFile({beam, side})}>选择</button>
       </div>;
     })}
+    {project.year === 'iasi2026' && P.sides.filter(side => pair[side].ies).length === 1 &&
+      <p className="field-note">请补选另一侧 IES 以计算该灯组。其他完整灯组和已录入的实测值可单独评分。</p>}
     <div className="positions">
-      <small>x 左 / 右 {pair.left.x_m} / {pair.right.x_m} m · 高 {heights} m</small>
+      <small>Y 左 / 右 {sidePositions.join(' / ')} m · 高 {heights} m</small>
       <button className="mini" data-geometry={beam} onClick={() => editGeometry(beam)}>安装坐标</button>
     </div>
   </details>;
@@ -180,12 +186,9 @@ function Evidence({project, onChange}) {
   </>;
 }
 
-export default function Inputs({project, onChange, notify}) {
+export function LampPanel({project, onChange, notify, children}) {
   const P = globalThis.CNCAPProject;
   const isOem = project.year === 'oem';
-  const inputTabs = isOem ? [['lamps', '灯具配光'], ['conditions', '测量条件'], ['measurements', '实测值']] : tabs;
-  const [selectedTab, setTab] = useState('lamps');
-  const tab = inputTabs.some(([key]) => key === selectedTab) ? selectedTab : 'lamps';
   const [geometryBeam, setGeometryBeam] = useState(null);
   const [dragging, setDragging] = useState(false);
   const iesPicker = useRef(null);
@@ -210,15 +213,11 @@ export default function Inputs({project, onChange, notify}) {
     const notices = ['已载入 ' + added.length + ' 份 IES。请核对灯位和安装坐标。'];
     const names = Array.from(project.assets.keys(), file => P.basename(file).toLowerCase());
     if (new Set(names).size < names.length) notices.push('存在同名 IES，请按完整路径分别选择左右灯。');
-    if (!isOem && added.some(file => /line[1-6]/i.test(file))) notices.push('请按采集记录核对 ADB 工况对应的配光。');
+    if (['2024', '2027'].includes(project.year) && added.some(file => /line[1-6]/i.test(file))) notices.push('请按采集记录核对 ADB 工况对应的配光。');
     notify(notices.join(' '));
   }
 
-  return <aside className="card inputs" aria-labelledby="inputs-heading">
-    <div className="card-head"><h2 id="inputs-heading">评价输入</h2><small id="input-edition">{isOem ? '企业标准' : project.year + ' 版输入'}</small></div>
-    <div className="input-tabs" role="group" aria-label="输入类别">{inputTabs.map(([key, label]) =>
-      <button key={key} data-tab={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
-    <section id="lamp-panel" hidden={tab !== 'lamps'}>
+  return <>
       <div className={'import-box' + (dragging ? ' drag' : '')} id="drop-zone"
         onDragOver={event => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
@@ -231,21 +230,11 @@ export default function Inputs({project, onChange, notify}) {
       </div>
       <div id="file-status" className="muted small">{project.assets.size
         ? '已载入 ' + project.assets.size + ' 份 IES。可在下方调整灯位分配。'
-        : '距离单位为米，横向坐标左负右正。'}</div>
+        : '车辆安装坐标（m）：X 向前，Y 向左，Z 向上。'}</div>
       {isOem && <OemLampPresets key={project.oem.brand} project={project} onChange={onChange} />}
-      <div id="lamp-groups">{(isOem ? ['low_beam', 'high_beam'] : P.active(project)).map(beam => <LampGroup key={beam} project={project}
+      <div id="lamp-groups">{P.active(project).map(beam => <LampGroup key={beam} project={project}
         beam={beam} references={references} pickFile={pickFile} editGeometry={setGeometryBeam} onChange={onChange} />)}</div>
-      <OpticsOptions project={project} onChange={onChange} />
-    </section>
-    <section id="measurement-panel" hidden={tab !== 'measurements'}>
-      {isOem ? <OemMeasurements key={project.oem.brand} project={project} onChange={onChange} /> :
-        <Measurements project={project} onChange={onChange} />}
-    </section>
-    {isOem ? <section id="oem-conditions" hidden={tab !== 'conditions'}>
-      <OemControls key={project.oem.brand} project={project} onChange={onChange} />
-    </section> : <section id="evidence-panel" hidden={tab !== 'evidence'}>
-      <Evidence key={project.year} project={project} onChange={onChange} />
-    </section>}
+      {children}
     {geometryBeam && <GeometryDialog project={project} beam={geometryBeam} onClose={() => setGeometryBeam(null)}
       onApply={() => {
         setGeometryBeam(null);
@@ -258,5 +247,31 @@ export default function Inputs({project, onChange, notify}) {
     }} />
     <input id="folder-picker" type="file" ref={folderPicker} webkitdirectory="" multiple hidden
       onChange={event => receive(event.target.files, null)} />
+  </>;
+}
+
+export default function Inputs({project, onChange, notify}) {
+  const isOem = project.year === 'oem';
+  const inputTabs = isOem ? [['lamps', '灯具配光'], ['conditions', '测量条件'], ['measurements', '实测值']] : tabs;
+  const [selectedTab, setTab] = useState('lamps');
+  const tab = inputTabs.some(([key]) => key === selectedTab) ? selectedTab : 'lamps';
+  return <aside className="card inputs" aria-labelledby="inputs-heading">
+    <div className="card-head"><h2 id="inputs-heading">评价输入</h2><small id="input-edition">{isOem ? '企业标准' : project.year + ' 版输入'}</small></div>
+    <div className="input-tabs" role="group" aria-label="输入类别">{inputTabs.map(([key, label]) =>
+      <button key={key} data-tab={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
+    <section id="lamp-panel" hidden={tab !== 'lamps'}>
+      <LampPanel project={project} onChange={onChange} notify={notify}>
+        <OpticsOptions project={project} onChange={onChange} />
+      </LampPanel>
+    </section>
+    <section id="measurement-panel" hidden={tab !== 'measurements'}>
+      {isOem ? <OemMeasurements key={project.oem.brand} project={project} onChange={onChange} /> :
+        <Measurements project={project} onChange={onChange} />}
+    </section>
+    {isOem ? <section id="oem-conditions" hidden={tab !== 'conditions'}>
+      <OemControls key={project.oem.brand} project={project} onChange={onChange} />
+    </section> : <section id="evidence-panel" hidden={tab !== 'evidence'}>
+      <Evidence key={project.year} project={project} onChange={onChange} />
+    </section>}
   </aside>;
 }

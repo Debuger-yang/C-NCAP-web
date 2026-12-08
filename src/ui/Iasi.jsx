@@ -1,4 +1,5 @@
 import React, {Fragment, useState} from 'react';
+import {LampPanel} from './Inputs.jsx';
 
 const groups = [
   {id: 'low_beam', name: '近光能见度', tab: '近光'},
@@ -107,21 +108,38 @@ function GlareInput({field, value, save, id}) {
   </>;
 }
 
-export function IasiInputs({project, onChange}) {
-  const [tab, setTab] = useState('low_beam');
+export function IasiInputs({project, onChange, notify}) {
+  const [tab, setTab] = useState('lamps');
   const engine = globalThis.CNCAPProject.engine(project.year);
   const adb = project.iasi.evidence.has_adb;
   return <aside className="card inputs" aria-labelledby="inputs-heading">
     <div className="card-head"><h2 id="inputs-heading">评价输入</h2><small id="input-edition">C-IASI 2026</small></div>
     <p className="field-note">依据 2026 年 4 月 8 日初审会资料「整车前照灯」，第 28–33 页。</p>
-    <div className="input-tabs" role="group" aria-label="输入类别">{groups.map(group =>
+    <div className="input-tabs" role="group" aria-label="输入类别">
+      <button data-tab="lamps" aria-pressed={tab === 'lamps'} onClick={() => setTab('lamps')}>灯具配光</button>
+      {groups.map(group =>
       <button key={group.id} data-tab={group.id} aria-pressed={tab === group.id} onClick={() => setTab(group.id)}>{group.tab}</button>)}</div>
+    <section id="lamp-panel" hidden={tab !== 'lamps'}>
+      <LampPanel project={project} onChange={onChange} notify={notify}>
+        <label className="iasi-field">远光 IES 点亮组合
+          <select id="iasi-high-composition" value={project.iasi.high_beam_composition ?? 'combined'} onChange={e => {
+            if (e.target.value === 'combined') delete project.iasi.high_beam_composition;
+            else project.iasi.high_beam_composition = e.target.value;
+            onChange();
+          }}>
+            <option value="combined">远光文件已含近光（LB + HB）</option>
+            <option value="high_only">纯远光（叠加基础近光 IES）</option>
+          </select>
+        </label>
+        <p className="field-note">道路仿真使用固定瞄准角和零侧倾。近、远光可分别计算，纯远光需同时分配左右近光。</p>
+      </LampPanel>
+    </section>
     {groups.map(group => <section key={group.id} hidden={tab !== group.id}>
       <h3>{group.name}</h3>
       {['low_beam', 'high_beam'].includes(group.id) && <p className="field-note">
-        填写道路试验测得的能见距离 d。初审资料未给出从 IES 换算该距离所需的照度阈值和测量高度。
+        有道路实测结果时填写能见距离（m）。留空的场景使用灯具配光估算连续 5 lx 能见距离。
       </p>}
-      {group.id === 'glare' && <p className="field-note">填写各场景的最大眩光超限百分比 ρmax，也可录入实测照度及对应限值。全程均未超限时填 0%。</p>}
+      {group.id === 'glare' && <p className="field-note">使用近光 IES 估算五个场景的眩光。道路实测优先，可填写最大超限百分比或录入完整的实测照度和对应限值。</p>}
       {group.id === 'advanced' && <div className="field-row iasi-field">
         <label>自适应远光灯（ADB）
           <select id="iasi-has-adb" value={adb == null ? '' : String(adb)} onChange={e => {
@@ -167,6 +185,27 @@ function reading(row) {
   return value === 'no_response' ? '未激发' : String(value);
 }
 
+const sourceLabels = {ies_estimate: 'IES 仿真', measured: '道路实测', samples: '照度实测', evidence: '功能记录'};
+
+function TraceDetail({detail}) {
+  if (!detail) return null;
+  return <details className="iasi-trace">
+    <summary>轨迹明细</summary>
+    {detail.receivers?.map(r => <p key={r.sensor}>
+      {r.sensor}（高 {r.height_m} m） · {r.value_m == null ? '未评定' : points(r.value_m) + ' m'}
+      {r.bracket_m && ' · 5 lx 交点区间 ' + r.bracket_m.map(points).join('–') + ' m'}
+      {r.reason && ' · ' + r.reason}
+    </p>)}
+    {Number.isFinite(detail.near_peak_lx) && <p>5–10 m 峰值 {points(detail.near_peak_lx)} lx（限值 10 lx）</p>}
+    {Number.isFinite(detail.exposure_1_lx_m) && <p>1 lx 累积暴露距离为 {points(detail.exposure_1_lx_m)} m，
+      2 lx 为 {points(detail.exposure_2_lx_m)} m</p>}
+    {detail.worst && <p>照度与限值之比在累计 {points(detail.worst.exposure_m)} m 处最大，
+      照度 {points(detail.worst.actual_lx)} lx，限值 {points(detail.worst.limit_lx)} lx。</p>}
+    {detail.note && <p>{detail.note}</p>}
+    {detail.reason && <p>{detail.reason}</p>}
+  </details>;
+}
+
 export function IasiResults({report, preview, exportMenu}) {
   const rows = (report ?? preview).items;
   const assessed = report?.items.filter(item => item.score != null).length ?? 0;
@@ -176,28 +215,30 @@ export function IasiResults({report, preview, exportMenu}) {
       {exportMenu}
     </div>
     <div className="metrics">
-      <div className="metric lead"><span>整车前照灯总分</span><strong id="iasi-total">{points(report?.total)}</strong><small>满分 17 分</small></div>
-      <div className="metric"><span>已评分项合计</span><strong>{assessed ? points(report.known_subtotal) : '—'}</strong><small>含已评眩光扣分</small></div>
+      <div className="metric lead"><span>{report?.includes_estimates ? '整车前照灯估算总分' : '整车前照灯总分'}</span><strong id="iasi-total">{points(report?.total)}</strong><small>满分 17 分</small></div>
+      <div className="metric"><span>已评分项合计</span><strong>{assessed ? points(report.known_subtotal) : '—'}</strong><small>{report?.includes_estimates ? '含 IES 道路仿真分项' : '含已评眩光扣分'}</small></div>
       <div className="metric"><span>评定进度</span><strong>{assessed} / {rows.length}</strong>
         <div className="progress-track"><i style={{width: (rows.length ? 100 * assessed / rows.length : 0) + '%'}} /></div></div>
     </div>
     <div className="card score-card"><div className="card-head"><h3>分项明细</h3></div>
       <div className="table-wrap"><table aria-label="C-IASI 2026 前照灯评分">
-        <thead><tr><th>评价项目</th><th>测试值 / 状态</th><th>得分</th><th>分值范围</th></tr></thead>
+        <thead><tr><th>评价项目</th><th>测试值 / 状态</th><th>取值来源</th><th>得分</th><th>分值范围</th></tr></thead>
         <tbody>{groups.map(group => <Fragment key={group.id}>
-          <tr className="group"><th colSpan={4}>{group.name}{report?.base_subtotals?.[group.id] != null &&
+          <tr className="group"><th colSpan={5}>{group.name}{report?.base_subtotals?.[group.id] != null &&
             <small>小计 {points(report.base_subtotals[group.id])}</small>}</th></tr>
           {rows.filter(row => row.group === group.id).map(row => <tr key={row.id} data-row={row.id}>
             <td>{row.label}{report && row.reason && row.reason !== preview.items.find(item => item.id === row.id)?.reason &&
-              <span className="iasi-row-note">{row.reason}</span>}</td>
+              <span className="iasi-row-note">{row.reason}</span>}
+              <TraceDetail detail={report?.measurement_details?.[row.id]} /></td>
             <td>{report ? reading(row) : '—'}</td>
+            <td>{sourceLabels[row.value_source] ?? '—'}</td>
             <td className={row.score == null ? 'pending' : ''}>{report && row.score == null ? '未评定' : points(row.score)}</td>
             <td>{row.min_score} ～ {row.max_score}</td>
           </tr>)}
         </Fragment>)}</tbody>
       </table></div>
       <div className="table-note" role="status">{report?.aggregation_issue ||
-        (!report ? '填写试验数据后，点击「计算评分」。' : report.complete ? '已完成全部分项评定。' : '尚有 ' + (rows.length - assessed) + ' 项待评定。')}
+        (!report ? '分配近远光 IES 或填写道路试验数据后，点击「计算评分」。' : report.complete ? '已完成全部分项评定。' : '尚有 ' + (rows.length - assessed) + ' 项待评定。')}
       </div>
     </div>
   </section>;

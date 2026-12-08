@@ -130,6 +130,11 @@ globalThis.CNCAPOptics = (() => {
         let factor = 1;
         if (projection === "vertical") factor = Math.max(0, dy / Math.sqrt(r2));
         if (projection === "horizontal") factor = Math.max(0, -dz / Math.sqrt(r2));
+        // Unit vector in vehicle coordinates, pointing into the fixed photometer plane.
+        if (Array.isArray(projection)) {
+          const [nx, ny, nz] = projection;
+          factor = Math.max(0, (dx * nx + dy * ny + dz * nz) / Math.sqrt(r2));
+        }
         total += cd / r2 * factor;
       }
       return total;

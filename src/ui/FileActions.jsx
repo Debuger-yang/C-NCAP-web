@@ -76,7 +76,7 @@ export function ExportMenu({project, outcomes, comparing, notify}) {
         }));
       } else {
         const data = comparing ? {project: project.project, has_adb: project.hasAdb, editions: outcomes} : report;
-        download(name + '.json', json(data));
+        download(name + '.json', json({...data, lamp_coordinates: globalThis.CNCAPExport.lampCoordinates}));
       }
     } catch (error) {
       notify('导出失败：' + error.message, true);
