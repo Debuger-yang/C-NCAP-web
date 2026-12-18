@@ -127,13 +127,30 @@ test('IES parsing through both calculate() entry points, symmetric constant 15,0
   const text = fs.readFileSync(path.join(__dirname, 'fixtures/flat-type-a.ies'), 'utf8');
   const grid = optics.parseIES(text, 'flat.ies');
   for (const engine of [old, current]) {
-    const result = engine.calculate({has_adb: false, photometry: {high_beam: pair('HB')}}, () => grid);
-    assert.ok(Math.abs(row(result, 'high_beam.point1').value_m - 100) < 1e-9);
-    assert.equal(row(result, 'high_beam.point1').value_source, 'ies');
+    const symmetric = pair('HB');
+    const asymmetric = {...symmetric, right: {...symmetric.right, y_m: -2, z_m: 1.05}};
+    for (const high_beam of [symmetric, asymmetric]) {
+      const result = engine.calculate({has_adb: false, photometry: {high_beam}}, () => grid);
+      for (let point = 1; point <= 5; point++) {
+        const metric = row(result, 'high_beam.point' + point);
+        assert.ok(Math.abs(metric.value_m - 100) < 1e-9, `point ${point}: ${metric.value_m}`);
+        assert.equal(metric.value_source, 'ies');
+      }
+    }
   }
 });
 
-test('B30X raw IES parity with the 260114 desktop reference', {skip: !process.env.B30X_DIR}, () => {
+test('high-beam intensity is independent of lamp order and keeps out-of-grid zero handling', () => {
+  const left = {...pair('HB').left, grid: {candela: () => 10000}};
+  const right = {...pair('HB').right, y_m: -2, grid: {candela: () => 20000}};
+  const target = [20, 100, 0.75];
+  assert.equal(optics.makePair(left, right).highBeamIntensity(...target), 30000);
+  assert.equal(optics.makePair(right, left).highBeamIntensity(...target), 30000);
+  const missing = {...left, grid: {candela: () => null}};
+  assert.equal(optics.makePair(missing, right).highBeamIntensity(...target), 20000);
+});
+
+test('B30X raw IES: legacy low-beam parity and per-lamp high-beam intensity', {skip: !process.env.B30X_DIR}, () => {
   const grids = new Map();
   function loadGrid(name) {
     if (!grids.has(name)) {
@@ -143,13 +160,39 @@ test('B30X raw IES parity with the 260114 desktop reference', {skip: !process.en
     return grids.get(name);
   }
   const cfg = {has_adb: false, photometry: {projection: 'radial', low_beam: pair('LB'), high_beam: pair('HB')}};
+  // The 260114 high-beam distances include the old common-distance conversion.
+  // Recompute those five expectations independently from the raw IES directions.
+  const screen = [[0, 100, .75], [-20, 100, .75], [0, 100, 9.75], [20, 100, .75], [0, 100, -1.25]];
+  const lamps = Object.values(cfg.photometry.high_beam);
+  const deg = 180 / Math.PI;
+  const high_beam = Object.fromEntries(screen.map(([x, y, z], i) => {
+    const intensity = lamps.reduce((sum, lamp) => {
+      const dx = x - lamp.x_m, dy = y - lamp.y_m, dz = z - lamp.z_m;
+      return sum + (loadGrid(lamp.ies).candela(Math.atan2(dx, dy) * deg,
+        Math.atan2(dz, Math.hypot(dx, dy)) * deg) ?? 0);
+    }, 0);
+    return ['point' + (i + 1), Math.sqrt(intensity / 3)];
+  }));
+  function assertRawOptics(engine, report) {
+    const measurements = {low_beam: b30x.low_beam, high_beam};
+    const measured = engine.calculate({has_adb: false, measurements});
+    for (const group of ['low_beam', 'high_beam']) {
+      for (const [key, expected] of Object.entries(measurements[group])) {
+        const id = group + '.' + key;
+        const metric = row(report, id), reference = row(measured, id);
+        assert.ok(Math.abs(metric.value_m - expected) < 1e-7, id + ' = ' + metric.value_m);
+        assert.equal(metric.score, reference.score);
+        assert.equal(metric.regulation_score, reference.regulation_score);
+      }
+    }
+  }
   const result24 = old.calculate(cfg, loadGrid);
-  assertB30X(result24, -1);
+  assertRawOptics(old, result24);
   assert.equal(row(result24, 'adjustments.basic_glare').score, -1);
   assert.equal(row(result24, 'adjustments.basic_glare').value_source, 'ies');
   assert.ok(Math.abs(result24.measurement_details.basic_glare.flux_lm - 0.0853753) < 1e-5);
   const result27 = current.calculate(cfg, loadGrid);
-  assertB30X(result27, -1);
+  assertRawOptics(current, result27);
   const glare = row(result27, 'basic_glare');
   assert.ok(Math.abs(glare.evidence.basic_glare_lm - 0.0853753) < 1e-5);
   assert.equal(glare.evidence.position_lamp_area_cm2, null);
