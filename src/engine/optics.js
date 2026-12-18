@@ -110,19 +110,23 @@ globalThis.CNCAPOptics = (() => {
       return {grid, x_m, y_m, z_m, sy: Math.sin(yaw_deg * rad), cy: Math.cos(yaw_deg * rad),
         sp: Math.sin(pitch_deg * rad), cp: Math.cos(pitch_deg * rad)};
     });
+    function lampRay(lamp, x, y, z) {
+      const dx = x - lamp.x_m, dy = y - lamp.y_m, dz = z - lamp.z_m;
+      const r2 = dx * dx + dy * dy + dz * dz;
+      if (!Number.isFinite(r2) || r2 === 0) throw new Error("目标到灯具的距离无效");
+      const side = lamp.cy * dx - lamp.sy * dy;
+      const forwardH = lamp.sy * dx + lamp.cy * dy;
+      const forward = lamp.cp * forwardH + lamp.sp * dz;
+      const up = lamp.cp * dz - lamp.sp * forwardH;
+      const cd = lamp.grid.candela(Math.atan2(side, forward) / rad, Math.atan2(up, Math.hypot(side, forward)) / rad);
+      return {dx, dy, dz, r2, cd};
+    }
     // 260114 treats an out-of-grid lamp as zero while bounded projections
     // require both lamp directions to be measured.
     function lux(x, y, z, projection = "radial", outsideZero = false) {
       let total = 0;
       for (const lamp of lamps) {
-        const dx = x - lamp.x_m, dy = y - lamp.y_m, dz = z - lamp.z_m;
-        const r2 = dx * dx + dy * dy + dz * dz;
-        if (!Number.isFinite(r2) || r2 === 0) throw new Error("目标到灯具的距离无效");
-        const side = lamp.cy * dx - lamp.sy * dy;
-        const forwardH = lamp.sy * dx + lamp.cy * dy;
-        const forward = lamp.cp * forwardH + lamp.sp * dz;
-        const up = lamp.cp * dz - lamp.sp * forwardH;
-        const cd = lamp.grid.candela(Math.atan2(side, forward) / rad, Math.atan2(up, Math.hypot(side, forward)) / rad);
+        const {dx, dy, dz, r2, cd} = lampRay(lamp, x, y, z);
         if (cd === null) {
           if (outsideZero) continue;
           return null;
@@ -140,7 +144,9 @@ globalThis.CNCAPOptics = (() => {
       return total;
     }
     return {lux, highBeamIntensity(x, y, z) {
-      return lux(x, y, z, "radial", true) * ((x - left.x_m) ** 2 + (y - left.y_m) ** 2 + (z - left.z_m) ** 2);
+      // Evaluate each lamp in its own direction before adding candela.
+      // Retain 260114's out-of-grid zero convention.
+      return lamps.reduce((total, lamp) => total + (lampRay(lamp, x, y, z).cd ?? 0), 0);
     }};
   }
 
